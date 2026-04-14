@@ -1,0 +1,26 @@
+project:
+  type: default
+  output-dir: _output
+
+format:
+  pdf:
+    documentclass: article
+    papersize: a4
+    fontsize: 12pt
+    geometry:
+      - margin=2.5cm
+    number-sections: true
+    colorlinks: true
+    linkcolor: blue
+    citecolor: blue
+    urlcolor: blue
+    toc: true
+    toc-depth: 3
+    keep-tex: true
+  html:
+    theme: default
+    toc: true
+    number-sections: true
+
+bibliography: references.bib
+csl: apa.csl

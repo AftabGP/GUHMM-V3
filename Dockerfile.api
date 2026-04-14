@@ -1,0 +1,26 @@
+FROM python:3.12-slim AS base
+
+WORKDIR /app
+
+# System dependencies for psycopg2 and scientific computing
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        libpq-dev gcc && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY pyproject.toml .
+RUN pip install --no-cache-dir ".[api,macro,calibration]"
+
+# Copy application source
+COPY src/ src/
+COPY config/ config/
+COPY scripts/ scripts/
+
+# Non-root user for security
+RUN useradd --create-home guhmm
+USER guhmm
+
+EXPOSE 8000
+
+CMD ["uvicorn", "guhmm.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

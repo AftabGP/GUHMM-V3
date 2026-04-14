@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GUHMM V2 Engine Architecture — Graphify Knowledge Graph</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a0f; color: #e0e0e0; font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
+  #container { display: flex; height: 100vh; }
+  #sidebar { width: 320px; background: #111118; border-right: 1px solid #2a2a3a; overflow-y: auto; flex-shrink: 0; }
+  #sidebar h1 { font-size: 14px; padding: 16px; border-bottom: 1px solid #2a2a3a; color: #8ab4f8; }
+  #sidebar h2 { font-size: 12px; padding: 12px 16px 4px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+  #stats { padding: 8px 16px; font-size: 13px; color: #aaa; }
+  #stats span { color: #8ab4f8; font-weight: 600; }
+  #controls { padding: 12px 16px; }
+  #controls label { display: block; font-size: 12px; color: #888; margin-bottom: 4px; }
+  #controls select, #controls input { width: 100%; background: #1a1a24; color: #e0e0e0; border: 1px solid #2a2a3a; border-radius: 4px; padding: 6px 8px; font-size: 13px; margin-bottom: 12px; }
+  #controls input[type="range"] { padding: 0; }
+  #search { width: 100%; background: #1a1a24; color: #e0e0e0; border: 1px solid #2a2a3a; border-radius: 4px; padding: 8px 12px; font-size: 13px; margin: 8px 16px; width: calc(100% - 32px); }
+  #search::placeholder { color: #555; }
+  #node-detail { padding: 12px 16px; border-top: 1px solid #2a2a3a; display: none; }
+  #node-detail h3 { color: #8ab4f8; font-size: 14px; margin-bottom: 8px; }
+  #node-detail p { font-size: 12px; color: #aaa; margin-bottom: 4px; }
+  #node-detail .connections { margin-top: 8px; }
+  #node-detail .conn-item { font-size: 11px; color: #ccc; padding: 2px 0; cursor: pointer; }
+  #node-detail .conn-item:hover { color: #8ab4f8; }
+  #legend { padding: 12px 16px; }
+  #legend .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 4px; }
+  #legend .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  #graph-container { flex: 1; position: relative; }
+  canvas { display: block; }
+  #tooltip { position: absolute; background: #1a1a24; border: 1px solid #3a3a4a; border-radius: 6px; padding: 8px 12px; font-size: 12px; pointer-events: none; display: none; z-index: 10; max-width: 300px; }
+  #tooltip .tt-label { color: #8ab4f8; font-weight: 600; font-size: 13px; }
+  #tooltip .tt-meta { color: #888; margin-top: 2px; }
+  .edge-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 4px; padding: 0 16px; }
+  .edge-legend .edge-line { width: 20px; height: 2px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div id="container">
+  <div id="sidebar">
+    <h1>GUHMM V2 Engine — Knowledge Graph</h1>
+    <div id="stats">
+      <span id="node-count">286</span> nodes &middot; <span id="edge-count">335</span> edges &middot; <span id="comm-count">32</span> communities
+    </div>
+    <input type="text" id="search" placeholder="Search nodes..." />
+    <div id="controls">
+      <label>Color by</label>
+      <select id="color-by">
+        <option value="community">Community</option>
+        <option value="source_file">Source File</option>
+        <option value="relation_type">Relation Type (edges)</option>
+      </select>
+      <label>Size by</label>
+      <select id="size-by">
+        <option value="degree">Degree (connections)</option>
+        <option value="uniform">Uniform</option>
+      </select>
+      <label>Repulsion: <span id="repulsion-val">120</span></label>
+      <input type="range" id="repulsion" min="20" max="400" value="120" />
+      <label>Link Distance: <span id="linkdist-val">60</span></label>
+      <input type="range" id="linkdist" min="20" max="200" value="60" />
+    </div>
+    <h2>Communities (top 10 by size)</h2>
+    <div id="legend"></div>
+    <h2>Edge Types</h2>
+    <div class="edge-legend"><div class="edge-line" style="background:#6cf;"></div> defines (186)</div>
+    <div class="edge-legend"><div class="edge-line" style="background:#f96;"></div> imports (91)</div>
+    <div class="edge-legend"><div class="edge-line" style="background:#9f6;"></div> calls (58)</div>
+    <h2>God Nodes (most connected)</h2>
+    <div id="god-nodes" style="padding:0 16px;font-size:12px;color:#aaa;"></div>
+    <div id="node-detail">
+      <h3 id="nd-label"></h3>
+      <p id="nd-file"></p>
+      <p id="nd-loc"></p>
+      <p id="nd-comm"></p>
+      <p id="nd-degree"></p>
+      <div class="connections" id="nd-connections"></div>
+    </div>
+  </div>
+  <div id="graph-container">
+    <canvas id="canvas"></canvas>
+    <div id="tooltip">
+      <div class="tt-label" id="tt-label"></div>
+      <div class="tt-meta" id="tt-meta"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Community color palette (32 colors)
+const COMMUNITY_COLORS = [
+  '#4e79a7','#f28e2b','#e15759','#76b7b2','#59a14f','#edc948','#b07aa1','#ff9da7',
+  '#9c755f','#bab0ac','#5fa2ce','#fc7d0b','#a3cce9','#ffbc79','#ce6dbd','#9ecae1',
+  '#8dd3c7','#bebada','#fb8072','#80b1d3','#fdb462','#b3de69','#fccde5','#d9d9d9',
+  '#bc80bd','#ccebc5','#ffed6f','#a6cee3','#fb9a99','#cab2d6','#fdbf6f','#66c2a5'
+];
+
+const EDGE_COLORS = { defines: '#6cf', imports: '#f96', calls: '#9f6' };
+
+let graphData = null;
+let nodes = [];
+let links = [];
+let simulation = null;
+let canvas, ctx, width, height;
+let transform = { x: 0, y: 0, k: 1 };
+let hoveredNode = null;
+let selectedNode = null;
+let searchTerm = '';
+let colorBy = 'community';
+let sizeBy = 'degree';
+let isDragging = false;
+let dragNode = null;
+let dragStart = null;
+let isPanning = false;
+let panStart = null;
+
+// Degree map
+const degreeMap = {};
+
+async function init() {
+  // Load graph data embedded or from file
+  const resp = await fetch('graph.json');
+  graphData = await resp.json();
+
+  // Build nodes with degree
+  graphData.nodes.forEach(n => { degreeMap[n.id] = 0; });
+  graphData.links.forEach(e => {
+    degreeMap[e.source] = (degreeMap[e.source] || 0) + 1;
+    degreeMap[e.target] = (degreeMap[e.target] || 0) + 1;
+  });
+
+  nodes = graphData.nodes.map(n => ({
+    ...n,
+    x: (Math.random() - 0.5) * 800,
+    y: (Math.random() - 0.5) * 600,
+    vx: 0, vy: 0,
+    degree: degreeMap[n.id] || 0
+  }));
+
+  const nodeIndex = {};
+  nodes.forEach((n, i) => { nodeIndex[n.id] = i; });
+
+  links = graphData.links.map(e => ({
+    ...e,
+    sourceIdx: nodeIndex[e.source],
+    targetIdx: nodeIndex[e.target]
+  })).filter(e => e.sourceIdx !== undefined && e.targetIdx !== undefined);
+
+  // Populate god nodes
+  const sorted = [...nodes].sort((a, b) => b.degree - a.degree);
+  const godDiv = document.getElementById('god-nodes');
+  sorted.slice(0, 10).forEach((n, i) => {
+    const el = document.createElement('div');
+    el.style.cssText = 'padding:2px 0;cursor:pointer;';
+    el.textContent = `${i+1}. ${n.label} (${n.degree} edges)`;
+    el.onclick = () => selectNode(n);
+    godDiv.appendChild(el);
+  });
+
+  // Populate legend (top 10 communities by size)
+  const commSizes = {};
+  nodes.forEach(n => { commSizes[n.community] = (commSizes[n.community] || 0) + 1; });
+  const topComms = Object.entries(commSizes).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const legendDiv = document.getElementById('legend');
+  topComms.forEach(([c, count]) => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<div class="legend-dot" style="background:${COMMUNITY_COLORS[c % 32]}"></div>Community ${c} (${count} nodes)`;
+    legendDiv.appendChild(item);
+  });
+
+  // Setup canvas
+  canvas = document.getElementById('canvas');
+  ctx = canvas.getContext('2d');
+  resize();
+  window.addEventListener('resize', resize);
+
+  // Start simulation
+  startSimulation();
+
+  // Events
+  canvas.addEventListener('mousemove', onMouseMove);
+  canvas.addEventListener('mousedown', onMouseDown);
+  canvas.addEventListener('mouseup', onMouseUp);
+  canvas.addEventListener('wheel', onWheel);
+  canvas.addEventListener('dblclick', onDblClick);
+  document.getElementById('search').addEventListener('input', e => { searchTerm = e.target.value.toLowerCase(); });
+  document.getElementById('color-by').addEventListener('change', e => { colorBy = e.target.value; });
+  document.getElementById('size-by').addEventListener('change', e => { sizeBy = e.target.value; });
+  document.getElementById('repulsion').addEventListener('input', e => {
+    document.getElementById('repulsion-val').textContent = e.target.value;
+    startSimulation();
+  });
+  document.getElementById('linkdist').addEventListener('input', e => {
+    document.getElementById('linkdist-val').textContent = e.target.value;
+    startSimulation();
+  });
+
+  requestAnimationFrame(draw);
+}
+
+function resize() {
+  const cont = document.getElementById('graph-container');
+  width = cont.clientWidth;
+  height = cont.clientHeight;
+  canvas.width = width * devicePixelRatio;
+  canvas.height = height * devicePixelRatio;
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+
+function startSimulation() {
+  const repulsion = +document.getElementById('repulsion').value;
+  const linkDist = +document.getElementById('linkdist').value;
+  const alpha = 0.3;
+  const decay = 0.002;
+  let currentAlpha = alpha;
+
+  if (simulation) clearInterval(simulation);
+  simulation = setInterval(() => {
+    if (currentAlpha < 0.001) return;
+    currentAlpha *= (1 - decay);
+
+    // Repulsion (Barnes-Hut simplified — direct N^2 for 286 nodes is fine)
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        let dx = nodes[j].x - nodes[i].x;
+        let dy = nodes[j].y - nodes[i].y;
+        let d2 = dx * dx + dy * dy;
+        if (d2 < 1) d2 = 1;
+        let f = -repulsion / d2;
+        let fx = f * dx / Math.sqrt(d2);
+        let fy = f * dy / Math.sqrt(d2);
+        nodes[i].vx -= fx * currentAlpha;
+        nodes[i].vy -= fy * currentAlpha;
+        nodes[j].vx += fx * currentAlpha;
+        nodes[j].vy += fy * currentAlpha;
+      }
+    }
+
+    // Link attraction
+    links.forEach(l => {
+      const s = nodes[l.sourceIdx];
+      const t = nodes[l.targetIdx];
+      let dx = t.x - s.x;
+      let dy = t.y - s.y;
+      let d = Math.sqrt(dx * dx + dy * dy) || 1;
+      let f = (d - linkDist) * 0.05 * currentAlpha;
+      let fx = f * dx / d;
+      let fy = f * dy / d;
+      s.vx += fx;
+      s.vy += fy;
+      t.vx -= fx;
+      t.vy -= fy;
+    });
+
+    // Center gravity
+    nodes.forEach(n => {
+      n.vx -= n.x * 0.001 * currentAlpha;
+      n.vy -= n.y * 0.001 * currentAlpha;
+    });
+
+    // Velocity decay + position update
+    nodes.forEach(n => {
+      if (n === dragNode) return;
+      n.vx *= 0.6;
+      n.vy *= 0.6;
+      n.x += n.vx;
+      n.y += n.vy;
+    });
+  }, 16);
+}
+
+function getNodeRadius(n) {
+  if (sizeBy === 'uniform') return 5;
+  return Math.max(3, Math.min(20, 3 + n.degree * 0.8));
+}
+
+function getNodeColor(n) {
+  if (searchTerm && !n.label.toLowerCase().includes(searchTerm) && !n.norm_label.includes(searchTerm)) {
+    return '#333';
+  }
+  if (colorBy === 'source_file') {
+    // Hash source_file to color
+    let h = 0;
+    const s = n.source_file || '';
+    for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    return COMMUNITY_COLORS[Math.abs(h) % 32];
+  }
+  return COMMUNITY_COLORS[n.community % 32];
+}
+
+function getEdgeColor(e) {
+  return EDGE_COLORS[e.relation] || '#444';
+}
+
+function screenToWorld(sx, sy) {
+  return { x: (sx - transform.x) / transform.k, y: (sy - transform.y) / transform.k };
+}
+
+function worldToScreen(wx, wy) {
+  return { x: wx * transform.k + transform.x, y: wy * transform.k + transform.y };
+}
+
+function findNodeAt(sx, sy) {
+  const w = screenToWorld(sx, sy);
+  let closest = null;
+  let minD = Infinity;
+  nodes.forEach(n => {
+    const r = getNodeRadius(n);
+    const dx = n.x - w.x;
+    const dy = n.y - w.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < r / transform.k + 5 / transform.k && d < minD) {
+      minD = d;
+      closest = n;
+    }
+  });
+  return closest;
+}
+
+function draw() {
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+  ctx.translate(transform.x, transform.y);
+  ctx.scale(transform.k, transform.k);
+
+  // Edges
+  const highlightSet = new Set();
+  if (hoveredNode || selectedNode) {
+    const focus = hoveredNode || selectedNode;
+    highlightSet.add(focus.id);
+    links.forEach(l => {
+      const s = nodes[l.sourceIdx];
+      const t = nodes[l.targetIdx];
+      if (s.id === focus.id) highlightSet.add(t.id);
+      if (t.id === focus.id) highlightSet.add(s.id);
+    });
+  }
+
+  links.forEach(l => {
+    const s = nodes[l.sourceIdx];
+    const t = nodes[l.targetIdx];
+    const highlighted = highlightSet.size === 0 || (highlightSet.has(s.id) && highlightSet.has(t.id));
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(t.x, t.y);
+    ctx.strokeStyle = highlighted ? getEdgeColor(l) : 'rgba(50,50,70,0.15)';
+    ctx.lineWidth = highlighted ? (1.5 / transform.k) : (0.5 / transform.k);
+    ctx.stroke();
+  });
+
+  // Nodes
+  nodes.forEach(n => {
+    const r = getNodeRadius(n);
+    const highlighted = highlightSet.size === 0 || highlightSet.has(n.id);
+    const alpha = highlighted ? 1.0 : 0.12;
+
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = getNodeColor(n);
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+
+    // Label for large nodes or hovered/selected
+    if ((r > 6 && transform.k > 0.5) || n === hoveredNode || n === selectedNode) {
+      ctx.fillStyle = highlighted ? '#e0e0e0' : '#444';
+      ctx.font = `${Math.max(9, 11 / transform.k)}px Segoe UI, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(n.label, n.x, n.y - r - 3 / transform.k);
+    }
+    ctx.globalAlpha = 1.0;
+  });
+
+  ctx.restore();
+
+  // Tooltip
+  const tooltip = document.getElementById('tooltip');
+  if (hoveredNode && !isDragging) {
+    const sp = worldToScreen(hoveredNode.x, hoveredNode.y);
+    tooltip.style.display = 'block';
+    tooltip.style.left = (sp.x + 15) + 'px';
+    tooltip.style.top = (sp.y - 10) + 'px';
+    document.getElementById('tt-label').textContent = hoveredNode.label;
+    document.getElementById('tt-meta').textContent =
+      `${hoveredNode.source_file}:${hoveredNode.source_location} | Community ${hoveredNode.community} | ${hoveredNode.degree} connections`;
+  } else {
+    tooltip.style.display = 'none';
+  }
+
+  requestAnimationFrame(draw);
+}
+
+function onMouseMove(e) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+
+  if (isPanning) {
+    transform.x += sx - panStart.x;
+    transform.y += sy - panStart.y;
+    panStart = { x: sx, y: sy };
+    return;
+  }
+
+  if (dragNode) {
+    const w = screenToWorld(sx, sy);
+    dragNode.x = w.x;
+    dragNode.y = w.y;
+    dragNode.vx = 0;
+    dragNode.vy = 0;
+    return;
+  }
+
+  hoveredNode = findNodeAt(sx, sy);
+  canvas.style.cursor = hoveredNode ? 'pointer' : 'grab';
+}
+
+function onMouseDown(e) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+
+  const node = findNodeAt(sx, sy);
+  if (node) {
+    dragNode = node;
+    isDragging = true;
+    selectNode(node);
+  } else {
+    isPanning = true;
+    panStart = { x: sx, y: sy };
+    canvas.style.cursor = 'grabbing';
+  }
+}
+
+function onMouseUp() {
+  dragNode = null;
+  isDragging = false;
+  isPanning = false;
+  canvas.style.cursor = hoveredNode ? 'pointer' : 'grab';
+}
+
+function onWheel(e) {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const delta = e.deltaY > 0 ? 0.9 : 1.1;
+  const newK = Math.max(0.1, Math.min(10, transform.k * delta));
+  // Zoom toward cursor
+  transform.x = sx - (sx - transform.x) * (newK / transform.k);
+  transform.y = sy - (sy - transform.y) * (newK / transform.k);
+  transform.k = newK;
+}
+
+function onDblClick(e) {
+  // Center and zoom on node
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const node = findNodeAt(sx, sy);
+  if (node) {
+    transform.k = 2;
+    transform.x = width / 2 - node.x * transform.k;
+    transform.y = height / 2 - node.y * transform.k;
+  }
+}
+
+function selectNode(n) {
+  selectedNode = n;
+  const detail = document.getElementById('node-detail');
+  detail.style.display = 'block';
+  document.getElementById('nd-label').textContent = n.label;
+  document.getElementById('nd-file').textContent = 'File: ' + n.source_file;
+  document.getElementById('nd-loc').textContent = 'Location: ' + n.source_location;
+  document.getElementById('nd-comm').textContent = 'Community: ' + n.community;
+  document.getElementById('nd-degree').textContent = 'Connections: ' + n.degree;
+
+  // List connections
+  const connDiv = document.getElementById('nd-connections');
+  connDiv.innerHTML = '<div style="color:#888;font-size:11px;margin-top:4px;">Connected to:</div>';
+  const connected = [];
+  links.forEach(l => {
+    const s = nodes[l.sourceIdx];
+    const t = nodes[l.targetIdx];
+    if (s.id === n.id) connected.push({ node: t, rel: l.relation, dir: 'out' });
+    if (t.id === n.id) connected.push({ node: s, rel: l.relation, dir: 'in' });
+  });
+  connected.sort((a, b) => b.node.degree - a.node.degree);
+  connected.slice(0, 20).forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'conn-item';
+    const arrow = c.dir === 'out' ? '\u2192' : '\u2190';
+    el.textContent = `${arrow} ${c.node.label} (${c.rel})`;
+    el.onclick = () => selectNode(c.node);
+    connDiv.appendChild(el);
+  });
+  if (connected.length > 20) {
+    const el = document.createElement('div');
+    el.className = 'conn-item';
+    el.style.color = '#666';
+    el.textContent = `... and ${connected.length - 20} more`;
+    connDiv.appendChild(el);
+  }
+}
+
+// Auto-center after initial layout settles
+setTimeout(() => {
+  if (nodes.length === 0) return;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  nodes.forEach(n => {
+    if (n.x < minX) minX = n.x;
+    if (n.x > maxX) maxX = n.x;
+    if (n.y < minY) minY = n.y;
+    if (n.y > maxY) maxY = n.y;
+  });
+  const gw = maxX - minX || 1;
+  const gh = maxY - minY || 1;
+  const scale = Math.min(width / (gw + 100), height / (gh + 100)) * 0.85;
+  transform.k = Math.max(0.2, Math.min(3, scale));
+  transform.x = width / 2 - ((minX + maxX) / 2) * transform.k;
+  transform.y = height / 2 - ((minY + maxY) / 2) * transform.k;
+}, 3000);
+
+init();
+</script>
+</body>
+</html>

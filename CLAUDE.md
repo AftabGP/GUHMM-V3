@@ -1,0 +1,187 @@
+# GUHMM V3 — Global Unified Heterodox Macroeconomic Model
+
+Live Intelligence System: real institutional data, 24/7 regulatory filing parsers, testable consolidation hypothesis.
+Repo: github.com/AftabGP/GUHMM-V3 (private) | Target: peer-reviewed heterodox economics journal
+**PI**: Muhammad Aftab Ali, BSc, MSc (Economics)
+
+## V3 vs V2
+
+V2 (48 sprints, frozen 2026-04-14) demonstrated the framework: 16 agents, 20 countries, 4-channel contagion. But it overpredicts crisis severity 3-70x because institutions start from stylized identical balance sheets.
+
+V3 fixes this by:
+1. **Real initial conditions** — initialize from actual CET1, leverage, derivative positions (SEC EDGAR, FFIEC, EBA)
+2. **Live ontology** — 24/7 parsing of regulatory filings to maintain real-time institutional positions
+3. **Consolidation hypothesis** — testable: do crises systematically reduce players and concentrate control?
+4. **Intent premium** — compare structural model (endogenous failure) vs intent-augmented model (political economy). Delta = measurable intent.
+
+## V3 Sprint Protocol (8 Steps — NON-NEGOTIABLE)
+
+Every sprint follows this lifecycle:
+
+| Step | Name | Gate |
+|------|------|------|
+| 1 | **RESEARCH** | Academic literature review (min 5 papers), data source audit, gap analysis |
+| 2 | **PLAN** | Write sprint plan to Obsidian with research question, hypotheses, decisions, success criteria |
+| 3 | **APPROVE** | PI reviews plan, signs off on key decisions before any implementation |
+| 4 | **IMPLEMENT** | Code, test, verify. All changes via conventional commits. SFC verification on every simulation step |
+| 5 | **EVIDENCE** | RFC 3161 trusted timestamps + OpenTimestamps blockchain anchoring on all artifacts |
+| 6 | **DOCUMENT** | Update Obsidian (plan + close), Notion (VAL registry), Linear (tickets) |
+| 7 | **AUDIT** | Run parallel audit agents (code review, security). Fix all findings |
+| 8 | **CLOSE** | Mark sprint complete. Update CLAUDE.md, sprint-roadmap, test registry |
+
+## Tech Stack
+
+- **Julia 1.12.5** — simulation engine (V2 foundation, 85-90% code reuse)
+- **Python 3.12.10** — institution fetchers, parsers, ML, FastAPI backend
+- **PostgreSQL 17 + TimescaleDB** — relational store, time series, institution positions
+- **Neo4j 2026.02.2** — institutional network graph, GDS centrality/contagion
+- **React 19 + TypeScript** — web frontend (redesigned from V2's 22 routes)
+- **edgartools** — SEC EDGAR XBRL API wrapper (Apache-2.0)
+- **arelle-release** — EBA Pillar 3 iXBRL parser (Apache-2.0)
+- **pdfplumber** — PDF table extraction for ISDA/Japanese filings (MIT)
+
+## Directory Structure
+
+```
+V3/
+├── CLAUDE.md                         # THIS FILE
+├── engine/                           # Julia simulation package (V2 foundation)
+│   ├── Project.toml
+│   ├── src/
+│   │   ├── GUHMM.jl                 # Package entry — import, NOT using, for shared names
+│   │   ├── agents/                   # 16 agent modules
+│   │   ├── dynamics/                 # Keen ODE + financial conditions
+│   │   ├── markets/                  # Swap, repo, reflexivity
+│   │   ├── contagion/               # 4-channel engine
+│   │   ├── evidence/                # SRM, DB, validation, campaign
+│   │   ├── statistics/              # Tests, benchmarks, DTW
+│   │   ├── risk/                    # Options, VaR, risk parity
+│   │   ├── ml/                      # Corpus export
+│   │   ├── accounting/ledger.jl     # SFC enforcement
+│   │   ├── simulation.jl            # V3: init_agents refactored to data-driven
+│   │   ├── multi_country.jl         # V3: country config from real data
+│   │   ├── monte_carlo.jl           # CPU-parallel replications
+│   │   ├── data_loader.jl           # NEW: load_initial_conditions(date, source)
+│   │   └── graphify-out/            # Architecture knowledge graph (graph.json + graph.html)
+│   └── test/runtests.jl
+├── src/                              # Python pipeline + API
+│   └── guhmm/
+│       ├── macro/                    # V2 macro fetchers (FRED/BIS/ECB/IMF/Yahoo)
+│       ├── fetchers/                 # NEW: institution-level fetchers
+│       │   ├── base_institution_fetcher.py
+│       │   ├── edgar_fetcher.py      # SEC EDGAR (Sprint 50)
+│       │   ├── ffiec_fetcher.py      # Fed Call Reports (Sprint 51)
+│       │   ├── eba_fetcher.py        # EBA Pillar 3 XBRL (Sprint 51)
+│       │   ├── dfast_fetcher.py      # Fed stress tests (Sprint 51)
+│       │   └── dtcc_fetcher.py       # Swap data (Sprint 52)
+│       ├── parsers/                  # NEW: XBRL + PDF extraction
+│       │   ├── xbrl_parser.py        # arelle wrapper for EBA
+│       │   └── pdf_extractor.py      # pdfplumber + Claude API fallback
+│       ├── calibration/              # Black-it, Sobol, Julia bridge
+│       ├── risk/                     # Systemic risk, regulatory exporters
+│       ├── ml/                       # Neural surrogate, early warning, regime predictor
+│       ├── pipeline/                 # Scenario runner, validation campaign
+│       ├── consolidation/            # NEW (Sprint 54): HHI, acquisitions, taxpayer transfers
+│       └── api/                      # FastAPI backend
+├── frontend/                         # React + TypeScript + Vite
+├── paper/                            # V3 paper (Sprint 58)
+├── scripts/
+│   ├── create_institution_positions.sql  # NEW: V3 schema
+│   ├── create_evidence_tables.sql        # V2 carry-forward
+│   └── create_macro_tables.sql           # V2 carry-forward
+├── docs/
+│   ├── claude/                       # CLAUDE.md imports
+│   ├── data-sources.md              # Complete data source inventory
+│   └── security-baseline.md         # Security threat model + requirements
+├── config/
+├── data/                             # Gitignored
+└── tests/                            # Python tests
+```
+
+## Current Sprint: 49 — V3 Foundation
+
+**Status:** IMPLEMENTING (plan approved 2026-04-14)
+
+**Sprint 49 deliverables:**
+1. V3 repo initialized with V2 foundation — COMPLETE
+2. Graphify knowledge graph (286 nodes, 335 edges) — COMPLETE
+3. Architecture decisions D1-D6 documented — COMPLETE
+4. Ontology gap audit (867 → 1,200 target) — COMPLETE
+5. Data source inventory (12 sources, ~3.2M observations) — COMPLETE
+6. Live ontology schema DDL — IN PROGRESS
+7. V3 CLAUDE.md — THIS FILE
+8. Security baseline document — IN PROGRESS
+
+## Sprint Roadmap (V3: Sprints 49-58)
+
+| Sprint | Phase | Objective | Key Deliverable |
+|--------|-------|-----------|----------------|
+| 49 | Foundation | Deep Research + Ontology Audit | V3 repo, Graphify, D1-D6 decisions, data source inventory |
+| 49.5 | Foundation | Frontend Rebuild | 22 routes → 6 power views, operational workstation |
+| 50 | Data | SEC EDGAR Fetcher | Real US G-SIB balance sheets (8 banks, 2009-present) |
+| 51 | Data | FFIEC + EBA Fetchers | Full US Call Reports + EU Pillar 3 data |
+| 52 | Data | Remaining Sources + Validation | DFAST, BIS, IMF, DTCC + cross-source validation |
+| 53 | Engine | Real Initial Conditions | init_agents_from_data(), overprediction answer |
+| 54 | Analysis | Consolidation Metrics | HHI tracking, acquisition probability, taxpayer transfers |
+| 55 | Engine | 24/7 Live Agents | APScheduler orchestrator, filing monitors, alerts |
+| 56 | Analysis | Intent Premium | Structural vs intent-augmented model, delta measurement |
+| 57 | Validation | Position Similarity | Same G-SIBs, same positions before each crisis? |
+| 58 | Paper | V3 Paper + Publication | Consolidation hypothesis results, intent premium findings |
+
+## V2 Reference
+
+- Path: C:\ClaudeProjects\GUHMM\V2\ — 48 sprints, frozen 2026-04-14
+- 260 Julia tests (2,222 assertions), 821 Python tests
+- DO NOT modify V2 files
+
+## Key Conventions
+
+- **Commits:** `feat|fix|docs|refactor|test|chore(scope): description`
+- **Sole authorship:** All commits attributed to PI only. No co-author attributions.
+- **Branches:** `feature/short-description`, `fix/short-description`
+- **Julia naming:** `snake_case` functions, `PascalCase` types, `SCREAMING_SNAKE` constants
+- **Python naming:** PEP 8, Google-style docstrings, Ruff linting
+- **SFC rule:** every financial asset is someone's liability — all changes via `transfer!()`, `create_loan!()`, `issue_bond!()`
+- **DB queries:** parameterized ONLY — never string interpolation
+- **Secrets:** NEVER in code — managed via `op run` (1Password), env vars only
+- **Data fetchers:** Extend `InstitutionFetcher` base class. No Apify. Custom Python only.
+- **XBRL:** SEC EDGAR → edgartools (pre-parsed JSON). EBA Pillar 3 → arelle. No py-xbrl (GPL).
+- **PDF extraction:** pdfplumber primary. No PyMuPDF (AGPL). Claude API fallback for complex tables.
+
+## Security Requirements (NON-NEGOTIABLE)
+
+- NEVER display tokens, API keys, or passwords in output
+- NEVER read .env files
+- NEVER commit secrets, credentials, or API keys
+- JWT authentication required before any non-localhost API deployment
+- Julia bridge parameters must be validated against whitelist before seval()
+- Watermark keys loaded from environment, never hardcoded
+- Docker multi-stage builds — source code excluded from final images
+- TLS enforcement on all database connections in production
+- All external data fetcher responses validated before database insertion
+- See `docs/security-baseline.md` for full threat model
+
+## What NOT To Do
+
+- NEVER modify V2 files (C:\ClaudeProjects\GUHMM\V2\)
+- NEVER set stock variables directly — all changes through ledger functions
+- NEVER use `using .SubModule` for shared names in GUHMM.jl — use `import` + dispatch wrappers
+- NEVER force-overwrite SFC reconciliation — if balances don't match, it's a BUG
+- NEVER hardcode paths — use env vars or relative paths
+- NEVER put secrets in code or read .env files
+- NEVER use Apify actors — custom Python fetchers only
+- NEVER use GPL/AGPL libraries (py-xbrl, PyMuPDF) — Apache-2.0/MIT only
+- NEVER skip the 8-step sprint protocol
+- NEVER implement before PI plan approval (Step 3)
+- NEVER add AI co-author attributions to commits or documents
+
+## Detailed References
+
+@docs/claude/research-foundation.md — research question, 5 measurements, 8 open questions
+@docs/claude/pillars.md — 6 pillars with Julia module mapping
+@docs/claude/tech-stack.md — database schemas, packages, infra
+@docs/claude/agent-types.md — full agent taxonomy, balance sheets, behavioral rules
+@docs/claude/coding-standards.md — style guides, testing requirements
+@docs/claude/frontend.md — React frontend architecture
+@docs/claude/validation-framework.md — 4-layer evidence system
+@docs/security-baseline.md — threat model, security requirements

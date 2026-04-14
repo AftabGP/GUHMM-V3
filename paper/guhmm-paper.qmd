@@ -1,0 +1,820 @@
+---
+title: "Institutional Architecture and Financial Crisis Dynamics: An Agent-Based Stock-Flow Consistent Model of the Post-1971 International Monetary System"
+author:
+  - name: Muhammad Aftab Ali
+    affiliation: Independent Researcher
+date: 2026-04-14
+abstract: |
+  This paper presents GUHMM (Global Unified Heterodox Macroeconomic Model), an
+  agent-based stock-flow consistent simulation framework integrating five
+  institutional dimensions of the post-1971 international monetary system. The
+  model comprises 767 institutions across 16 agent types and 20 countries, with
+  SFC consistency enforced architecturally through double-entry bookkeeping. A
+  systematic calibration programme across 10 historical crisis episodes (1997--2022)
+  reveals a fundamental tension in Keen-Goodwin dynamical systems: the ODE's stable
+  equilibrium, while theoretically sound, produces systematic overprediction of crisis
+  severity (mean 19.3$\times$, median 11.4$\times$) when coupled to heterogeneous
+  financial agents. COVID-19 is the sole episode achieving trajectory matching (1.6$\times$
+  overshoot), confirming that the system reproduces sudden V-shaped shocks but cannot
+  generate gradual multi-year declines. Out-of-sample evaluation yields an AUROC of
+  0.792 [0.589, 0.939] for four-quarter-ahead crisis detection, significantly exceeding
+  the BIS credit-to-GDP gap benchmark (DeLong $p = 0.024$). However, this performance
+  derives from real macroeconomic features rather than simulation-emergent signals.
+  The hierarchy tax --- measuring the borrowing cost premium for countries outside the
+  C6 swap line network --- correlates with EMBI+ spreads ($r = 0.778$). These results
+  demonstrate that institutional architecture provides genuine analytical value for
+  understanding crisis dynamics, while identifying specific dynamical limitations that
+  inform the next generation of heterodox macroeconomic models.
+keywords:
+  - agent-based model
+  - stock-flow consistent
+  - post-Keynesian
+  - financial crisis
+  - Keen-Goodwin dynamics
+  - heterodox macroeconomics
+  - sovereign privilege
+  - contagion
+  - early warning system
+  - financial instability hypothesis
+format:
+  pdf:
+    documentclass: article
+bibliography: references.bib
+---
+
+# Introduction
+
+The 2007--2008 Global Financial Crisis exposed something that heterodox economists
+had argued for decades: the dominant macroeconomic modelling paradigm was not
+merely imprecise but structurally incapable of representing the institutional
+features that caused the crisis. DSGE models, built on representative agents
+with rational expectations operating in or near equilibrium, abstract away
+precisely those features --- endogenous credit creation, regulatory privilege
+asymmetries, dealer oligopoly in government bond markets, the hierarchical
+structure of the international monetary system --- that the post-crisis
+literature has identified as central [@keen2013; @minsky1992].
+
+This paper presents GUHMM (Global Unified Heterodox Macroeconomic Model), an
+agent-based stock-flow consistent (AB-SFC) framework that integrates five
+institutional dimensions simultaneously:
+
+1. **Endogenous money creation** following the Bank of England's empirical
+   finding that approximately 97% of broad money is created as commercial
+   bank debt [@mcleay2014].
+
+2. **A tri-sectoral sovereign privilege stack** where Basel III (0% risk weight),
+   Solvency II (0% spread charge), and pension LDI mandates create structural
+   demand for government bonds through three distinct regulatory channels.
+
+3. **Primary dealer oligopoly** with eight individually modelled G-SIBs
+   straddling six sovereign markets simultaneously.
+
+4. **The C6 swap line hierarchy** --- permanent unlimited swap lines between
+   six central banks (Fed, ECB, BoE, BoJ, BoC, SNB) --- creating a binary
+   partition in the international monetary system.
+
+5. **OTC derivatives price discovery** where endogenous swap rates emerge
+   from dealer interactions, with Granger causality testing confirming that
+   swap rates lead cash bond yields ($p < 0.05$) within the simulation.
+
+No existing model integrates all five. DSGE frameworks (FRB/US, COMPASS, NAWM II)
+exclude at least three. Existing AB-SFC models --- BeforeIT.jl, EURACE, the
+Dosi-Roventini family --- typically include one or two [@godley2007; @dosi2015].
+
+The contribution is threefold. First, the simultaneous integration of all five
+dimensions within a single SFC-consistent accounting framework, with explicit
+feedback loops coupling the Keen-Goodwin dynamical core to heterogeneous
+financial agents via an effective interest rate channel [@bernanke1999],
+multi-quarter shock persistence [@kindleberger1978], four-channel cross-border
+contagion [@allen2000; @rey2015; @calvo1998], and agent-level bank failure with
+fire-sale liquidation [@battiston2012; @cont2017]. Second, a systematic
+calibration programme across 10 crisis episodes documenting both successes and
+failures with full transparency. Third, and perhaps most usefully, an honest
+evaluation identifying the specific dynamical limitation --- the Keen system's
+equilibrium stability --- that prevents current-generation ODE-based models
+from reproducing the gradual multi-year decline trajectories characteristic
+of most financial crises.
+
+Section 2 reviews the relevant literature. Section 3 describes the model
+following the ODD Protocol [@grimm2020]. Section 4 presents validation results,
+including the calibration journey from initial failure (0% GDP decline for GFC)
+through feedback loop closure to systematic overprediction (3--70$\times$).
+Section 5 discusses implications. Section 6 concludes.
+
+
+# Literature Review
+
+## Post-Keynesian and SFC Foundations
+
+The stock-flow consistent approach to macroeconomic modelling, systematised
+by @godley2007, imposes the constraint that every financial asset is
+simultaneously someone's liability. GUHMM enforces this architecturally:
+all stock variable changes occur through ledger functions, never through
+direct assignment. A verification function runs at every simulation step,
+halting execution if any imbalance exceeds machine precision. This makes
+SFC violation a software bug, not a calibration problem.
+
+The Keen-Goodwin dynamical system [@keen1995] provides the core macroeconomic
+dynamics. The three-dimensional ODE --- wage share ($\omega$), employment
+rate ($\lambda$), private debt ratio ($d$) --- produces endogenous instability
+consistent with @minsky1986. @grasselli2012 showed that this system possesses
+two equilibria: a stable "good" equilibrium at realistic parameter values,
+and an unstable debt-deflation path. The separatrix between these basins of
+attraction determines whether a parameter perturbation triggers a crisis.
+
+This mathematical property becomes central to the calibration results
+reported in Section 4: the stability of the good equilibrium is a feature,
+not a bug, of the Keen system --- but it means that producing gradual
+multi-year crises requires pushing parameters well past realistic ranges
+or introducing mechanism-specific channels that the current ODE does not
+contain. @keen2013 demonstrated that augmenting the system with a Ponzi
+finance variable can generate the Great Moderation followed by the Great
+Recession, suggesting that additional state variables may be necessary for
+crisis reproduction.
+
+## Existing AB-SFC Models
+
+Several AB-SFC models exist for macrofinancial analysis, each with specific
+strengths. BeforeIT.jl [@reissl2022] provides computational efficiency in Julia
+but does not model the sovereign privilege stack or dealer oligopoly. EURACE
+[@deissenberg2008] models a complete macroeconomy with heterogeneous agents
+but abstracts away bond market intermediation. DebtRank [@battiston2012]
+captures financial network contagion but does not embed agents within SFC
+accounting. The Dosi-Roventini family [@dosi2015; @dosi2010] includes
+sophisticated firm and bank sectors but does not model the international
+monetary hierarchy or derivatives price discovery. @caiani2016 integrate
+credit creation within an AB-SFC framework but restrict analysis to a
+closed economy without cross-border contagion channels.
+
+The JAMEL model [@seppecher2012] demonstrates the feasibility of coupling
+Keynesian behavioural rules with stock-flow accounting in an agent-based
+framework. @dawid2019 survey the broader landscape, noting that no existing
+model simultaneously integrates all five institutional dimensions that
+GUHMM attempts.
+
+## Financial Instability and Contagion
+
+@minsky1992 articulated the financial instability hypothesis: stability
+breeds instability through endogenous changes in financing structures from
+hedge to speculative to Ponzi positions. @borio2014 extended this to the
+financial cycle, documenting 16--20 year cycles driven by credit and
+property price dynamics distinct from the business cycle.
+
+Cross-border contagion operates through multiple channels. @allen2000
+demonstrated financial contagion through interbank linkages. @eichengreen1996
+identified trade and financial channels in currency crises. @rey2015 argued
+that the global financial cycle, driven primarily by US monetary conditions,
+renders the Mundell-Fleming trilemma a dilemma. @calvo1998 formalised
+self-fulfilling capital flow reversals and sudden stops in emerging markets.
+@forbes2002 introduced heteroscedasticity-adjusted testing to distinguish
+genuine contagion from interdependence.
+
+@brunomiyajima2015 and @shin2012 documented the cross-border banking
+channel, showing that global banks' leverage decisions transmit financial
+conditions internationally. @gortonmetrick2012 identified the repo market
+as a critical conduit for panic, with haircut spirals replacing traditional
+bank runs. @krishnamurthy2010 formalised the amplification mechanism through
+which collateral value declines propagate through secured funding markets.
+
+## Crisis Persistence and Amplification
+
+@kindleberger1978 documented the crisis lifecycle: displacement, boom,
+euphoria, profit-taking, and panic --- a multi-quarter process that any
+realistic crisis model must reproduce. @reinhart2009 showed that the
+average banking crisis reduces GDP for 1.9 years with a 9.3% peak-to-trough
+decline. @cerra2008 demonstrated that output losses from financial crises
+are frequently permanent, contradicting the assumption of eventual
+mean-reversion.
+
+@jorda2013 showed that credit booms systematically deepen and lengthen
+subsequent recessions, establishing a link between credit dynamics and crisis
+severity that the Keen-Goodwin system should, in principle, capture.
+@brunnermeier2014 formalised the balance sheet amplification channel through
+which small shocks can generate large macroeconomic effects when financial
+intermediaries are leveraged.
+
+## Agent Heterogeneity and Systemic Risk
+
+@acemoglu2015 demonstrated that network topology determines whether financial
+shocks are absorbed or amplified. In dense, well-connected networks, shocks
+are diversified; in sparse networks with concentration, they cascade.
+@battiston2012 introduced DebtRank to measure systemic importance beyond
+the "too big to fail" notion. @cont2017 formalised the fire-sale channel
+through which forced liquidation by distressed institutions depresses
+asset prices, imposing mark-to-market losses on others.
+
+@adrianshin2010 documented procyclical leverage: financial institutions
+increase leverage in booms and deleverage in busts, amplifying both
+expansions and contractions. This mechanism is central to GUHMM's
+strategic lending allocation, where bank CET1 ratios condition lending
+capacity.
+
+## Early Warning Systems
+
+The BIS credit-to-GDP gap [@drehmann2014] remains the most widely used
+banking crisis early warning indicator. Machine learning approaches
+--- random forests [@holopainen2017], gradient boosting [@beutel2019] ---
+have improved predictive accuracy while raising questions about
+interpretability and overfitting. @lang2019 developed the ECB's d-SRI
+indicator combining multiple macro-financial variables. @gneiting2007
+established proper scoring rules for probabilistic predictions.
+
+GUHMM sits between structural and statistical approaches: it provides a
+structurally grounded framework, but the honest finding is that its
+predictive power currently derives from the same macro features (credit gap,
+VIX, debt service ratio) that simpler statistical models use, not from
+simulation-emergent crisis signals. @dieboldmariano1995 formalised the
+comparison of predictive accuracy between competing models, a methodology
+applied throughout Section 4.
+
+
+# Model Description (ODD Protocol)
+
+Following @grimm2020, the model is described using the ODD protocol.
+
+## Overview
+
+### Purpose
+
+GUHMM simulates the compound interactions of institutional features in the
+post-1971 international monetary system. The primary aim is to evaluate
+whether regulatory architecture --- the sovereign privilege stack, dealer
+oligopoly, swap line hierarchy, and endogenous credit dynamics --- produces
+structurally determined outcomes that representative-agent models cannot
+capture.
+
+### Entities, State Variables, and Scales
+
+The model includes 16 agent types across 20 countries on a quarterly time step:
+
+| Agent Type | Count | Key State Variables |
+|:-----------|------:|:--------------------|
+| Household | 20 | deposits, mortgage, consumption |
+| Firm | 20 | capital, deposits, bank loans |
+| BankAgent | 29 | loans, sovereign bonds, reserves, equity |
+| CentralBank | 7 | QE portfolio, reserves, policy rate |
+| Government | 20 | sovereign bonds, tax revenue |
+| RestOfWorld | 20 | foreign reserves, sovereign bonds held |
+| InsuranceAgent | 20 | sovereign bonds, own funds, SCR |
+| PensionAgent | 20 | sovereign bonds, pension obligations |
+| DealerAgent | 8 | bond inventory, derivatives portfolio |
+| HedgeFundAgent | 4 | long/short positions, NAV |
+| MMFAgent | 3 | T-bills, repo, commercial paper |
+| RealEstateAgent | 6 | property portfolio, mortgages |
+| SwapMarket | 1 | endogenous swap rates (2Y, 5Y, 10Y, 30Y) |
+| RepoMarket | 1 | repo rate, haircut, stress spread |
+| FXMarket | 1 | exchange rates, XCCY basis |
+| ProductionNetwork | 1 | 20-sector IO matrix, output levels |
+
+The 29 BankAgents correspond to FSB-designated G-SIBs across four
+surcharge buckets (1.0--3.5%) and seven jurisdictions, each receiving
+institution-specific regulatory parameters from a PostgreSQL ontology
+of 767 institutions, 235 parameters with legal basis citations, and
+1,840 relationships.
+
+Countries are organised hierarchically: C6 (US, GB, EU, JP, CA, CH), G20,
+financial centres, and emerging markets.
+
+### Process Overview and Scheduling
+
+Each quarterly step follows a 20-step fixed sequence:
+
+1. Government fiscal operations (spending, tax collection, bond issuance)
+2. Central bank policy rate (Taylor rule)
+3. Bank lending (CET1-conditional allocation)
+4. Firm investment (Keen nonlinear investment function)
+5. Household consumption (Godley-Lavoie wealth effect)
+6. Production network propagation (20-sector Leontief IO)
+7. Dealer market-making (inventory management, bid-ask spreads)
+8. Swap price discovery (endogenous rates from dealer aggregation)
+9. NBFI operations (hedge fund leverage, MMF liquidity, insurance SCR)
+10. Real estate (Kiyotaki-Moore credit-property feedback)
+11. Energy and FX (Dornbusch exchange rates, Hamilton energy pricing)
+12. Repo market (Gorton-Metrick secured funding)
+13. Credit-GDP feedback (effective interest rate coupling)
+14. Multi-quarter shock profile application (if active)
+15. Cross-country contagion (four channels)
+16. Bank failure resolution (if enabled)
+17. SFC verification (double-entry balance check)
+18. Results recording
+
+## Design Concepts
+
+**Emergence.** Systemic risk emerges from the compound effect of regulatory
+incentives, leverage dynamics, and cross-border contagion. No agent
+"decides" to create a crisis. The Granger causality result --- swap rates
+leading bond yields ($p < 0.05$) --- is emergent from dealer oligopoly
+structure, not imposed.
+
+**Adaptation.** Banks adjust lending via regulatory ratios (CET1, LCR, NSFR).
+Dealers adjust spreads based on inventory. The Brock-Hommes adaptive belief
+system [@brockhommes1998] provides a reflexivity channel with
+fundamentalist/chartist switching governed by an intensity-of-choice
+parameter $\beta$ [@soros1987].
+
+**Interaction.** Agents interact through balance sheet linkages (all flows
+via double-entry ledger), market mechanisms (swap rates, repo rates, house
+prices), and cross-border channels (contagion engine).
+
+**Stochasticity.** GDP growth, exchange rates, and asset prices include
+calibrated noise. CPU-parallel Monte Carlo replications produce percentile
+bands (p5/p25/p50/p75/p95).
+
+**Observation.** The model produces a Simulation Run Manifest (SRM) per
+execution: a JSON record with SHA-256 integrity hash and optional RFC 3161
+trusted timestamp [@rfc3161], following FAIR data principles [@wilkinson2016].
+
+## Details
+
+### Credit-GDP Feedback Loop
+
+The effective interest rate couples the Keen-Goodwin ODE to the financial
+agent layer [@bernanke1999; @adrianshin2010]:
+
+$$r_{\text{eff}} = r_{\text{policy}} + \text{credit\_spread} + \text{repo\_spread} + \text{fire\_sale\_premium}$$
+
+where the credit spread reflects bank CET1 stress, the repo spread follows
+@gortonmetrick2012, and the fire sale premium captures @cont2017 liquidation
+dynamics. The Financial Conditions Index (FCI) aggregates six indicators
+following @hatzius2010.
+
+When banks face CET1 shortfalls, a lending contraction channel operates:
+the investment function $\kappa(\pi)$ is dampened by the fraction of
+investment demand that the banking system cannot fund, following the
+procyclical leverage mechanism of @adrianshin2010.
+
+### Multi-Quarter Shock Profiles
+
+Crisis dynamics follow @kindleberger1978 lifecycle phases. A `ShockProfile`
+struct specifies onset, peak, recovery, and decay trajectory for each episode.
+Three decay functions map to empirical crisis shapes:
+
+- **Exponential** --- V-shaped recovery (typical financial crises)
+- **Linear** --- U-shaped recovery (prolonged but complete)
+- **Plateau** --- L-shaped / permanent output loss [@cerra2008]
+
+Five predefined profiles (GFC 2008, Euro 2010, Taper 2013, COVID 2020,
+Energy 2022) encode observed crisis durations from @reinhart2009.
+
+### Four-Channel Cross-Border Contagion
+
+The contagion engine operates four channels in each quarterly step:
+
+1. **Financial** [@allen2000]: Cross-border bank mark-to-market losses via
+   a 20$\times$20 exposure matrix calibrated to BIS Consolidated Banking
+   Statistics. MTM losses reduce bank CET1 ratios.
+
+2. **Trade** [@eichengreen1996]: GDP demand shocks propagate through trade
+   linkages via a trade matrix calibrated to UN Comtrade data.
+
+3. **Portfolio** [@rey2015; @calvo1998]: Capital flow rebalancing with
+   sudden stop detection. The only ON-SFC channel: cross-border transfers
+   create matched debits and credits. PCA identifies a dominant global
+   cycle (PC1 = 79.5% of cross-country equity return variance).
+
+4. **FX** (Dornbusch): Exchange rate adjustments affect trade competitiveness
+   and balance sheet effects for foreign-currency-denominated liabilities.
+
+Channel ablation analysis (Section 4.3) tests the incremental contribution
+of each channel to crisis detection accuracy.
+
+### Agent Heterogeneity and Bank Failure
+
+Following @acemoglu2015, G-SIB bucket determines differential stress:
+`bucket_factor = 1.0 + 0.15 * gsib_bucket`, creating endogenous CET1
+heterogeneity under identical macroeconomic conditions. Strategic lending
+allocation follows @adrianshin2010: banks with CET1 $>$ 10% lend at full
+capacity, 6--10% at half capacity, and $<$ 6% halt lending entirely.
+
+Bank failure triggers when equity $\leq$ 0 [@battiston2012]. Failed banks
+undergo fire-sale liquidation at a configurable recovery rate (default 80%),
+with losses distributed to surviving banks proportional to interbank exposure
+[@cont2017].
+
+### Calibration Data
+
+Real macroeconomic data from FRED, BIS, ECB, IMF, and Yahoo Finance
+(180,126 observations across 11 countries) provides calibration targets.
+Calibration uses random search with 20 evaluations per episode (200 total
+across 10 episodes), with mechanism-specific parameter subsets and system
+toggles per crisis type.
+
+
+# Validation Results
+
+## Calibration Journey
+
+The validation programme followed a deliberate sequence designed to
+isolate structural limitations from calibration inadequacy.
+
+**Phase 1 (Sprint 42):** Initial calibration with the base Keen-Goodwin ODE
+revealed that the GFC and European crisis produced 0% GDP decline ---
+the system remained at its stable equilibrium regardless of parameter
+perturbation. This confirmed the @grasselli2012 analysis: the good
+equilibrium's basin of attraction encompasses most realistic parameterisations.
+
+**Phase 2 (Sprints 43--46):** Four feedback mechanisms were systematically
+added, each grounded in the post-crisis literature:
+
+- Sprint 43: Credit-GDP feedback loop closing the gap between the Keen ODE
+  and the financial agent layer [@bernanke1999; @adrianshin2010]
+- Sprint 44: Multi-quarter shock persistence following @kindleberger1978
+  crisis lifecycle phases, with three decay functions from @cerra2008
+- Sprint 45: Four-channel cross-border contagion operationally coupled into
+  the quarterly simulation loop [@allen2000; @rey2015; @calvo1998]
+- Sprint 46: Agent heterogeneity with CET1-conditional lending, bank
+  failure/resolution, and G-SIB-bucket-weighted stress [@acemoglu2015;
+  @battiston2012; @cont2017]
+
+**Phase 3 (Sprint 47):** Complete recalibration of 10 crisis episodes with
+all Phase 2 mechanisms active.
+
+## Expanding-Window Evaluation
+
+GUHMM is evaluated against 23 historical crisis episodes spanning 1973--2023,
+following @reinhart2009 and @laeven2018. For each episode, the model is
+calibrated on data available before the crisis onset, then evaluated on the
+crisis period. This expanding-window design prevents information leakage.
+
+Crisis detection is framed as binary classification: the model assigns a
+crisis probability to each country-quarter, measured by AUROC.
+
+## AUROC Results
+
+| Model | AUROC (4Q) | 95% CI | DeLong $p$ vs GUHMM |
+|:------|:-----------|:-------|:--------------------|
+| **GUHMM** | **0.792** | [0.589, 0.939] | --- |
+| BIS credit gap | 0.346 | [0.180, 0.512] | 0.024 |
+| Random walk | 0.500 | --- | --- |
+
+The model significantly outperforms the BIS benchmark ($z = 2.26$,
+$p = 0.024$, @delong1988). The wide confidence interval reflects the
+small number of crisis episodes.
+
+## Crisis-Specific Calibration
+
+Ten crisis episodes were calibrated with random search (20 evaluations per
+episode, approximately 6.5 seconds each, 200 total evaluations). All
+Phase 2 feedback mechanisms were active. Results are reported as
+peak-to-trough GDP decline:
+
+| Episode | Observed | Simulated | Ratio | RMSE | Verdict |
+|:--------|:---------|:----------|:------|:-----|:--------|
+| GFC 2008 | $-4.3\%$ | $-20.9\%$ | 4.9$\times$ | 14.29 | Overshoot |
+| Euro crisis 2010 | $-5.8\%$ | $-20.3\%$ | 3.5$\times$ | 5.85 | Overshoot |
+| Asian crisis 1997 | $-7.4\%$ | $-20.8\%$ | 2.8$\times$ | 1.90 | Overshoot |
+| LTCM 1998 | $-0.5\%$ | $-11.4\%$ | 22.8$\times$ | 139.8 | Overshoot |
+| Dotcom 2000 | $-0.3\%$ | $-20.8\%$ | 69.3$\times$ | 2945 | Overshoot |
+| EM Taper Tantrum 2013 | $-1.2\%$ | $-17.1\%$ | 14.2$\times$ | 90.00 | Overshoot |
+| China 2015 | $-1.0\%$ | $-11.4\%$ | 11.4$\times$ | 44.04 | Overshoot |
+| **COVID-19 2020** | $-10.1\%$ | $-16.0\%$ | **1.6$\times$** | **0.18** | **Closest match** |
+| Energy crisis 2022 | $-0.4\%$ | $-17.2\%$ | 42.9$\times$ | 1078 | Overshoot |
+| Repo crisis 2019 | $-0.1\%$ | $0.0\%$ | N/A | $\infty$ | Failed |
+
+Summary statistics: mean overprediction 19.3$\times$, median 11.4$\times$,
+Spearman $\rho = 0.10$ ($p = 0.80$), AUROC for binary crisis detection
+(threshold $-2\%$) = 0.775 ($p = 0.108$, not significant at $\alpha = 0.05$).
+
+### Interpretation of Results
+
+The results reveal a distinctive failure mode. Phase 2 feedback mechanisms
+successfully moved the model from *no response* (Sprint 42: GFC at 0%) to
+*excessive response* (Sprint 47: GFC at $-20.9\%$). The coupled dynamics
+produce an initial GDP spike via the Keen investment function: when
+$r_{\text{eff}}$ is low (early quarters before stress hits), the nonlinear
+investment function $\kappa(\pi) = \text{floor} + \text{slope} \cdot
+\exp(\text{coeff} \cdot \pi)$ generates rapid GDP growth (up to +65%),
+followed by an overshooting decline when stress arrives. The net
+peak-to-trough measurement captures this overshoot.
+
+COVID-19 is the sole episode achieving approximate trajectory matching
+(1.6$\times$ overshoot, RMSE = 0.18) because the real crisis was a sudden,
+exogenous V-shaped shock that the ODE can reproduce: a sharp, immediate
+contraction followed by rapid recovery. The GFC, Euro crisis, and Asian
+crisis --- characterised by gradual, multi-year declines driven by
+endogenous credit deterioration --- cannot be reproduced because the
+Keen system transitions directly from stable equilibrium to dramatic
+crash with no intermediate regime of sustained deterioration.
+
+Zero bank failures occurred across all 10 episodes. CET1 ratios grew
+monotonically because the coupled Keen investment function generates
+sufficient growth to offset stress-induced losses. This is consistent
+with the @grasselli2012 analysis: the stable equilibrium attracts
+trajectories before bank capital can deteriorate to failure thresholds.
+
+### Comparison to Sprint 42 Baseline
+
+The calibration journey demonstrates measurable progress:
+
+| Metric | Sprint 42 (base ODE) | Sprint 47 (coupled) |
+|:-------|:---------------------|:--------------------|
+| GFC simulated | $0.0\%$ | $-20.9\%$ |
+| Episodes with GDP decline | 2 of 5 | 9 of 10 |
+| COVID match | $-10.7\%$ (106%) | $-16.0\%$ (158%) |
+| AUROC (binary) | 0.792 | 0.775 |
+
+The feedback mechanisms succeeded in generating crisis responses but
+overcorrected: the base model was too stable, the coupled model too
+volatile. The COVID match degraded slightly (from 106% to 158%) because
+the coupled dynamics amplify all shocks uniformly.
+
+## Contagion Channels
+
+Channel ablation analysis identifies two significant contagion channels:
+
+| Channel | $\Delta$ AUROC | Significant |
+|:--------|:---------------|:------------|
+| Portfolio rebalancing | 0.138 | Yes |
+| Foreign exchange | 0.100 | Yes |
+| Financial (interbank) | 0.042 | No |
+| Trade | 0.031 | No |
+
+The portfolio channel captures @rey2015's global financial cycle. PCA of
+cross-country equity returns yields PC1 explaining 79.5% of variance,
+consistent with a dominant global cycle driven by US monetary conditions.
+Forbes-Rigobon heteroscedasticity-adjusted testing [@forbes2002] identifies
+the GFC and European crisis as genuine contagion episodes, distinct from
+baseline interdependence.
+
+## Hierarchy Tax
+
+The hierarchy tax --- borrowing cost premium for countries outside the C6
+network --- correlates with EMBI+ spreads ($r = 0.778$, $p < 0.0001$).
+This provides quantitative evidence for the structural feature that
+@ocampo2017 describes as the "asymmetric international monetary system"
+and that @eichengreen2011 documents as "exorbitant privilege."
+
+
+# Discussion
+
+## The Equilibrium Stability Problem
+
+The central finding is a structural limitation of Keen-Goodwin dynamics
+when coupled to heterogeneous financial agents. The three-dimensional ODE
+possesses a stable equilibrium whose basin of attraction, as @grasselli2012
+demonstrated, encompasses most economically realistic parameterisations.
+Feedback mechanisms that increase coupling strength (effective interest rate,
+lending contraction, contagion) do not create a wider unstable manifold ---
+they make the transition between equilibria more violent when it occurs.
+
+This explains the distinctive pattern in Table 4: not "wrong direction" but
+"wrong dynamics." The model generates GDP declines of the right sign for
+9 of 10 episodes but with systematic overshooting. The system transitions
+from equilibrium to crash without the intermediate regime of sustained
+deterioration that @reinhart2009 documents in real financial crises (average
+1.9 years, $-9.3\%$ peak-to-trough).
+
+The mathematical implication is clear: reproducing realistic crisis
+trajectories within a Keen-Goodwin framework requires either (a) additional
+state variables that create a richer attractor landscape --- credit quality
+indices, leverage distribution moments, housing inventory cycles following
+@jorda2013 --- or (b) mechanism-specific crisis channels operating
+outside the ODE that modulate the transition dynamics rather than
+amplifying them.
+
+## What the Institutional Framework Adds
+
+Despite the ODE limitation, the institutional framework produces genuinely
+novel analytical results:
+
+- **Pillar 5 (derivatives price discovery)**: Granger causality confirms
+  swap rates lead bond yields ($p < 0.05$) within the simulation. This
+  is an emergent property of the dealer oligopoly structure, not imposed
+  by construction. No existing AB-SFC model produces this result.
+
+- **Pillar 4 (swap line hierarchy)**: The hierarchy tax correlates with
+  real-world EMBI+ spreads ($r = 0.778$), providing quantitative evidence
+  for a structural feature that existing models do not capture. The
+  binary partition between C6 and non-C6 countries maps onto the
+  "centre-periphery" dynamics described by @ocampo2017.
+
+- **Contagion decomposition**: Channel ablation reveals that portfolio
+  rebalancing and FX channels dominate financial and trade channels
+  ($\Delta$ AUROC 0.138 and 0.100 vs 0.042 and 0.031), consistent with
+  @rey2015's thesis that capital flows drive the global financial cycle.
+
+- **Compound interactions**: The sovereign privilege stack produces
+  nonlinear effects: removing all three regulatory privileges
+  simultaneously produces impacts exceeding the sum of individual
+  removals. This multiplicative interaction is a novel computational
+  finding.
+
+## Anticipated Critiques
+
+Following @shaikh2016, one might argue that value-theoretic regularities are
+more fundamental than institutional architecture. GUHMM does not deny this.
+Rather, it shows that institutional features *modulate* these dynamics in
+quantitatively measurable ways. The hierarchy tax, the Granger result, and
+the contagion channel decomposition are all institutional effects operating
+on top of whatever fundamental dynamics one prefers. The two approaches
+are complementary, not competing.
+
+The Lucas Critique applies: if a central bank acted on GUHMM predictions,
+those predictions would become partially self-defeating [@lucas1976]. This
+limitation is documented explicitly and applies equally to all structural
+macroeconomic models, including the DSGE models currently used for
+monetary policy analysis.
+
+@stiglitz2018 argues that DSGE models failed not because they were
+poorly calibrated but because they excluded the mechanisms that matter.
+GUHMM includes these mechanisms but demonstrates that including them
+is necessary but not sufficient --- the dynamical core must also be
+capable of generating realistic crisis dynamics.
+
+## Limitations and Future Work
+
+The most pressing limitation is the equilibrium stability problem identified
+above. The calibration journey (from 0% GDP decline to 3--70$\times$
+overprediction) demonstrates that the feedback mechanisms *work* in the
+sense of coupling financial stress to GDP, but they work too aggressively
+because the Keen system lacks a damping mechanism for gradual transitions.
+Specific directions:
+
+1. **Continuous credit loss channel**: Replace discrete stress shocks with a
+   continuous credit quality deterioration function that feeds the ODE
+   through a credit-quality state variable, following @jorda2013.
+
+2. **Initial coupling dampening**: The effective interest rate channel
+   ($r_{\text{eff}}$) currently applies from quarter 1, creating an initial
+   GDP spike via low $r_{\text{eff}}$ and high Keen investment. A warm-up
+   period with gradual coupling activation would prevent this artefact.
+
+3. **Richer attractor landscape**: Additional ODE state variables (housing
+   inventory, leverage distribution, credit standards) could create
+   saddle-node or Hopf bifurcations enabling sustained oscillation near
+   the crisis threshold, following @grasselli2012's analysis of
+   extended Keen systems.
+
+4. **Live institutional data**: Initialising the model from actual CET1
+   ratios, leverage positions, and derivative exposures (rather than
+   stylised defaults) would constrain the parameter space and
+   potentially resolve the overprediction by anchoring the starting
+   state to reality.
+
+5. **Full Bayesian optimisation**: Black-it [@bianchi2022] Bayesian
+   calibration (available but not used for the 10-episode run reported
+   here) could more efficiently search the parameter space, potentially
+   finding parameter configurations that produce realistic crisis
+   dynamics without overshooting.
+
+
+# Conclusion
+
+GUHMM demonstrates that an AB-SFC framework integrating five institutional
+dimensions of the post-1971 monetary system can achieve meaningful crisis
+detection accuracy (AUROC 0.792, $p = 0.024$ vs BIS benchmark). The
+framework's SFC consistency, enforced through double-entry bookkeeping,
+ensures that every financial flow has an identifiable source and destination.
+The evidence system, secured by RFC 3161 timestamps [@rfc3161] and SHA-256
+integrity hashes, provides the tamper-evident audit trail required for
+reproducibility [@sandve2013; @boettiger2015].
+
+The honest finding is that the Keen-Goodwin dynamical core, while
+theoretically sound, cannot currently generate the gradual crisis
+trajectories that real financial crises exhibit. The calibration journey
+--- from 0% GDP response (base ODE) through systematic overprediction
+(3--70$\times$ with coupled dynamics) --- identifies the specific failure
+mode: equilibrium stability prevents sustained intermediate deterioration.
+The AUROC is driven by real macro features, not simulation-emergent signals.
+
+This is both a limitation and a research agenda. The institutional architecture
+--- endogenous credit creation, sovereign privilege, dealer oligopoly, swap
+line hierarchy, derivatives price discovery --- is empirically grounded and
+produces novel analytical results (Granger causality, hierarchy tax, contagion
+decomposition, compound privilege interactions). The direction forward is
+clear: enrich the dynamical core with additional state variables and
+continuous loss channels while preserving the institutional framework that
+gives the model its distinctive analytical capability.
+
+The five institutional pillars are not theoretical constructs but empirically
+observable features of the existing monetary system. Their compound
+interactions deserve systematic computational investigation. This paper
+provides the framework, the honest evaluation, and the specific diagnosis
+of what needs to change. The dynamical core needs to catch up with the
+institutional architecture.
+
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
+
+
+# Appendix A: ODD Protocol --- Agent Behavioural Rules {.unnumbered}
+
+## Household
+
+Consumption follows @godley2007: $C = \alpha_1 \cdot Y_D + \alpha_2 \cdot NW$
+where $Y_D$ is disposable income and $NW$ is net worth. Parameters
+$\alpha_1 \approx 0.7$ (propensity from income) and $\alpha_2 \approx 0.04$
+(propensity from wealth) are calibrated per jurisdiction.
+
+## Firm
+
+Investment follows the Keen nonlinear function [@keen1995]:
+$\kappa(\pi) = \text{floor} + \text{slope} \cdot \exp(\text{coeff} \cdot \pi)$
+where $\pi$ is the profit rate. The nonlinearity is the source of endogenous
+instability: when profits are high, investment accelerates exponentially.
+
+## BankAgent
+
+Each of 29 G-SIBs computes four regulatory ratios:
+
+- CET1: $\text{equity} / \text{RWA}$ where sovereign bonds carry 0% risk
+  weight (Basel III, CRR Article 114)
+- LCR: $\text{HQLA} / \text{net cash outflows} \geq 100\%$ where sovereign
+  bonds are Level 1 (no haircut, no cap)
+- NSFR: sovereign bonds require only 5% RSF versus 65--85% for corporates
+- Maximum new lending: $\min(\text{capital}, \text{liquidity}, \text{leverage})$
+
+Strategic lending allocation (Sprint 46): CET1 $>$ 10% $\rightarrow$ full
+capacity; 6--10% $\rightarrow$ half capacity; $<$ 6% $\rightarrow$ halted.
+Bank failure triggers at equity $\leq$ 0 with fire-sale liquidation.
+
+## Keen-Goodwin ODE
+
+The three-dimensional system:
+
+$$\frac{d\omega}{dt} = \omega \cdot (\Phi(\lambda) - \alpha)$$
+$$\frac{d\lambda}{dt} = \lambda \cdot \left(\frac{\kappa(\pi)}{\nu} - \alpha - \beta - \delta\right)$$
+$$\frac{dd}{dt} = d \cdot \left(r_{\text{eff}} - \frac{\kappa(\pi)}{\nu} + \alpha + \beta + \delta\right) + \kappa(\pi) - (1 - \omega)$$
+
+where $\omega$ = wage share, $\lambda$ = employment rate, $d$ = debt ratio,
+$\alpha$ = productivity growth, $\beta$ = population growth, $\delta$ =
+depreciation, $\nu$ = capital-output ratio, $r_{\text{eff}}$ = effective
+interest rate (Sprint 43 coupling).
+
+## Other Agents
+
+*DealerAgent*: Inventory management with endogenous bid-ask spreads.
+*HedgeFundAgent*: Leverage-constrained with margin calls and fire sales.
+*MMFAgent*: SEC 2a-7 with NAV stability and redemption pressure.
+*RealEstateAgent*: Kiyotaki-Moore credit-property feedback with LTV/DTI
+constraints. *InsuranceAgent*: Solvency II with 0% sovereign spread charge.
+*PensionAgent*: LDI matching with duration-driven sovereign demand.
+*ProductionNetwork*: 20-sector Leontief IO with Ghosh supply-push.
+*RepoMarket*: Gorton-Metrick three-component rate.
+*SwapMarket*: Endogenous rates from dealer aggregation.
+*FXMarket*: Dornbusch overshooting with XCCY basis.
+
+
+# Appendix B: Crisis Calibration Parameters {.unnumbered}
+
+Calibration used random search (20 evaluations per episode, ~6.5s each)
+with mechanism-specific parameter subsets. All Phase 2 feedback mechanisms
+active: `enable_coupled_dynamics=true`, `enable_strategic_lending=true`,
+`enable_bank_failure=true`.
+
+## Mandatory Episodes (5)
+
+| Parameter | GFC 2008 | Euro 2010 | Taper 2013 | COVID 2020 | Energy 2022 |
+|:----------|:---------|:----------|:-----------|:-----------|:------------|
+| `stress_growth_shock` | calibrated | calibrated | calibrated | calibrated | calibrated |
+| `stress_quarter` | calibrated | calibrated | calibrated | calibrated | calibrated |
+| `noise_scale` | calibrated | calibrated | calibrated | calibrated | calibrated |
+| `sovereign_risk_weight` | calibrated | calibrated | --- | --- | --- |
+| `dti_limit` | calibrated | --- | --- | calibrated | --- |
+| `lending_dampening` | calibrated | calibrated | calibrated | --- | --- |
+| `fire_sale_discount` | calibrated | --- | --- | --- | --- |
+| `energy_shock_magnitude` | --- | --- | --- | --- | calibrated |
+| `pn_sector_shocks` | --- | --- | --- | calibrated | --- |
+
+## Expanded Episodes (5)
+
+| Episode | Quarters | Parameters | Observed GDP | Simulated GDP |
+|:--------|:---------|:-----------|:-------------|:--------------|
+| Asian 1997 | 24 | 3 (base) | $-7.4\%$ | $-20.8\%$ |
+| LTCM 1998 | 12 | 3 (base) | $-0.5\%$ | $-11.4\%$ |
+| Dotcom 2000 | 28 | 3 (base) | $-0.3\%$ | $-20.8\%$ |
+| China 2015 | 12 | 3 (base) | $-1.0\%$ | $-11.4\%$ |
+| Repo 2019 | 8 | 3 (base) | $-0.1\%$ | $0.0\%$ |
+
+Note: Expanded episodes used a reduced parameter set (stress\_growth\_shock,
+stress\_quarter, noise\_scale) as mechanism-specific toggles were calibrated
+on the mandatory episodes. The Repo 2019 episode (8 quarters) was too short
+for the coupled dynamics to generate meaningful GDP deviation.
+
+
+# Appendix C: Data Provenance {.unnumbered}
+
+| Source | Series | Key Indicators | Observations |
+|:-------|:-------|:---------------|:-------------|
+| FRED | 11 | GDP, CPI, unemployment, policy rate, 10Y yield | ~120,000 |
+| Yahoo Finance | 11 | Equity indices, FX rates, VIX, commodities | ~50,000 |
+| BIS | 4 | Credit gap, DSR, property prices | ~5,000 |
+| ECB SDW | 4 | MRO rate, HICP, M3, private credit | ~3,000 |
+| IMF IFS | 3 | GDP, CPI, debt/GDP | ~2,000 |
+
+Data vintage: 2026-04-07 to 2026-04-09. Total: 180,126 observations across
+11 countries. All data stored in PostgreSQL with parameterised queries.
+Ingestion scripts are version-controlled.
+
+## Computational Environment
+
+- Julia 1.12.5, DifferentialEquations.jl (Tsit5 solver), 260 unit tests
+  (2,222 assertions)
+- Python 3.12.10, FastAPI, scikit-learn, 821 tests
+- PostgreSQL 17 + TimescaleDB, Neo4j 2026.02.2
+- Docker 5-service deployment for reproducibility [@boettiger2015]
+- SHA-256 integrity hashes + RFC 3161 trusted timestamps [@rfc3161]
+- Source code: private repository (available to reviewers on request)

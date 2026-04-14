@@ -1,0 +1,59 @@
+# Environment and secrets
+.env
+.env.*
+*.local.*
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+.vite/
+
+# Julia
+engine/Manifest.toml
+
+# Data (never commit real data)
+data/
+*.parquet
+*.arrow
+*.h5
+
+# Database dumps
+*.sql.gz
+*.dump
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Graphify cache (keep graph.json and graph.html, ignore cache)
+engine/src/graphify-out/cache/
+
+# Logs
+*.log
+logs/
+
+# Docker
+.docker/
+
+# Temporary
+tmp/
+temp/

@@ -1,0 +1,41 @@
+{
+  "title": "GUHMM V2: Global Unified Heterodox Macroeconomic Model",
+  "description": "Agent-based stock-flow consistent (AB-SFC) simulation engine for the post-1971 international monetary system. 767 institutions across 17 tiers, 16 heterogeneous agent types, 20 countries with 4-channel endogenous contagion. Keen-Goodwin ODE dynamics, Basel III/Solvency II/LDI regulatory privilege stack, primary dealer oligopoly, OTC derivatives price discovery, and Minsky financial instability hypothesis. Historical validation against 23 crisis episodes (1973-2023) with out-of-sample AUROC 0.792. Julia 1.12.5 simulation engine + Python 3.12.10 data pipeline + React 19 frontend.",
+  "creators": [
+    {
+      "name": "Ali, Muhammad Aftab",
+      "affiliation": "Independent Researcher",
+      "orcid": ""
+    }
+  ],
+  "keywords": [
+    "agent-based model",
+    "stock-flow consistent",
+    "post-Keynesian economics",
+    "heterodox macroeconomics",
+    "financial crisis",
+    "early warning system",
+    "Minsky financial instability",
+    "systemic risk",
+    "endogenous money",
+    "sovereign privilege",
+    "primary dealer oligopoly",
+    "OTC derivatives",
+    "contagion",
+    "AB-SFC"
+  ],
+  "license": "MIT",
+  "upload_type": "software",
+  "access_right": "open",
+  "related_identifiers": [],
+  "grants": [],
+  "references": [
+    "Godley, W. and Lavoie, M. (2007). Monetary Economics. Palgrave Macmillan.",
+    "Keen, S. (1995). Finance and Economic Breakdown. Journal of Post Keynesian Economics, 17(4), 607-635.",
+    "Minsky, H.P. (1986). Stabilizing an Unstable Economy. Yale University Press.",
+    "McLeay, M., Radia, A., and Thomas, R. (2014). Money Creation in the Modern Economy. Bank of England Quarterly Bulletin, Q1.",
+    "Grimm, V. et al. (2020). The ODD Protocol. JASSS, 23(2), 7.",
+    "Drehmann, M. and Juselius, M. (2014). Evaluating Early Warning Indicators. International Journal of Forecasting, 30(3), 759-780.",
+    "Reinhart, C.M. and Rogoff, K.S. (2009). This Time Is Different. Princeton University Press."
+  ]
+}

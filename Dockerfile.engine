@@ -1,0 +1,21 @@
+FROM julia:1.12.5
+
+WORKDIR /app
+
+# Copy Julia project files first for dependency caching
+COPY engine/Project.toml engine/
+RUN cd engine && julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+
+# Copy engine source
+COPY engine/src/ engine/src/
+COPY engine/test/ engine/test/
+
+# Verify package loads
+RUN julia --project=engine -e 'using GUHMM; println("GUHMM engine ready")'
+
+# Non-root user for security
+RUN useradd --create-home guhmm
+USER guhmm
+
+# Default: run tests to verify build
+CMD ["julia", "--project=engine", "engine/test/runtests.jl"]

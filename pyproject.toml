@@ -1,0 +1,57 @@
+[project]
+name = "guhmm-ontology"
+version = "2.0.0"
+description = "Global Unified Heterodox Macroeconomic Model — institutional ontology and simulation platform"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.0",
+    "psycopg2-binary>=2.9",
+    "neo4j>=5.0",
+    "rdflib>=7.0",
+    "pandas>=2.0",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+macro = [
+    "fredapi>=0.5",
+    "sdmx1>=2.10",
+    "yfinance>=0.2",
+]
+calibration = [
+    "SALib>=1.5",
+    "black-it>=0.3",
+    "juliacall>=0.9",
+]
+api = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+    "mypy>=1.10",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
