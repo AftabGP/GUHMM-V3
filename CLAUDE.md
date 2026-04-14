@@ -25,7 +25,7 @@ Every sprint follows this lifecycle:
 | 3 | **APPROVE** | PI reviews plan, signs off on key decisions before any implementation |
 | 4 | **IMPLEMENT** | Code, test, verify. All changes via conventional commits. SFC verification on every simulation step |
 | 5 | **EVIDENCE** | RFC 3161 trusted timestamps + OpenTimestamps blockchain anchoring on all artifacts |
-| 6 | **DOCUMENT** | Update Obsidian (plan + close), Notion (VAL registry), Linear (tickets) |
+| 6 | **DOCUMENT** | Update Obsidian (plan + close), CLAUDE.md, sprint-roadmap |
 | 7 | **AUDIT** | Run parallel audit agents (code review, security). Fix all findings |
 | 8 | **CLOSE** | Mark sprint complete. Update CLAUDE.md, sprint-roadmap, test registry |
 
@@ -98,11 +98,33 @@ V3/
 └── tests/                            # Python tests
 ```
 
-## Current Sprint: 49 — V3 Foundation
+## Current Sprint: 51 — FFIEC + EBA Fetchers
 
-**Status:** COMPLETE (closed 2026-04-14)
+**Status:** PLANNING
 
-**Sprint 49 deliverables:**
+**Previous sprints:**
+
+### Sprint 50 — SEC EDGAR + Security Hardening (COMPLETE, closed 2026-04-15)
+
+**Data Track:**
+1. InstitutionFetcher ABC (base_institution_fetcher.py) — COMPLETE
+2. EDGARFetcher for 8 US G-SIBs (edgartools, 10-K/10-Q XBRL) — COMPLETE
+3. Two-tier field mapping (12 fields: 8 Tier 1 + 4 Tier 2) — COMPLETE
+4. Models: FieldExtraction, FilingRecord, InstitutionFetchResult — COMPLETE
+5. 39 fetcher tests — COMPLETE
+
+**Security Track (5 CRITICAL/HIGH findings closed):**
+1. Julia bridge code injection — parameter whitelist + regex validation + bounds checking — COMPLETE
+2. Hardcoded watermark key — fail-closed env var lookup — COMPLETE
+3. No API auth — JWT HS256 (PyJWT), admin role, localhost dev bypass — COMPLETE
+4. Docker source leakage — multi-stage builds, non-root user — COMPLETE
+5. DB plaintext — sslmode=require in docker-compose — COMPLETE
+6. 30 security tests (16 param validation + 14 JWT auth) — COMPLETE
+
+**Tests:** 137 passed, 0 failed (39 fetcher + 30 security + 68 existing)
+
+### Sprint 49 — V3 Foundation (COMPLETE, closed 2026-04-14)
+
 1. V3 repo initialized with V2 foundation — COMPLETE
 2. Graphify knowledge graph (286 nodes, 335 edges) — COMPLETE
 3. Architecture decisions D1-D6 documented — COMPLETE
