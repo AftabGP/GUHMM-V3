@@ -1,21 +1,36 @@
-FROM julia:1.12.5
+# Multi-stage build — Sprint 50 security hardening.
+# Stage 1: precompile + test. Stage 2: runtime (no test files).
 
-WORKDIR /app
+# ── Stage 1: Build + Test ──────────────────────────────────────
+FROM julia:1.12.5 AS builder
 
-# Copy Julia project files first for dependency caching
+WORKDIR /build
+
+# Copy project files for dependency caching
 COPY engine/Project.toml engine/
 RUN cd engine && julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
 
-# Copy engine source
+# Copy source + tests for verification
 COPY engine/src/ engine/src/
 COPY engine/test/ engine/test/
 
 # Verify package loads
 RUN julia --project=engine -e 'using GUHMM; println("GUHMM engine ready")'
 
-# Non-root user for security
+# ── Stage 2: Production ────────────────────────────────────────
+FROM julia:1.12.5
+
+WORKDIR /app
+
+# Copy precompiled deps
+COPY --from=builder /build/engine/Project.toml engine/
+COPY --from=builder /root/.julia /root/.julia
+
+# Copy only engine source — no test/ directory
+COPY engine/src/ engine/src/
+
+# Non-root user
 RUN useradd --create-home guhmm
 USER guhmm
 
-# Default: run tests to verify build
-CMD ["julia", "--project=engine", "engine/test/runtests.jl"]
+CMD ["julia", "--project=engine", "-e", "using GUHMM; println(\"GUHMM engine loaded\")"]

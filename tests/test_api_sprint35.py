@@ -16,6 +16,7 @@ References:
     OWASP API4:2023 — Rate limiting
 """
 
+import os
 import random
 import time
 
@@ -46,8 +47,9 @@ from guhmm.risk.watermarking import (
 
 
 @pytest.fixture
-def client():
-    """Test client with fresh state."""
+def client(monkeypatch):
+    """Test client with fresh state and watermark key set."""
+    monkeypatch.setenv("GUHMM_WATERMARK_KEY", "test-watermark-key-for-sprint35")
     _epsilon_trackers.clear()
     clear_counterfactual_store()
     clear_saved_scenarios()
@@ -173,6 +175,21 @@ class TestCommercialEndpoints:
         assert "baseline_summary" in data
         assert "counterfactual_summary" in data
         assert "delta" in data
+
+
+    def test_commercial_view_503_without_watermark_key(self, monkeypatch):
+        """Commercial endpoints return 503 when GUHMM_WATERMARK_KEY is not set."""
+        monkeypatch.delenv("GUHMM_WATERMARK_KEY", raising=False)
+        _epsilon_trackers.clear()
+        clear_counterfactual_store()
+        clear_saved_scenarios()
+        no_key_client = TestClient(app)
+        r = no_key_client.get(
+            "/api/v1/commercial/view/test-run",
+            headers={"X-Client-Id": "client-test"},
+        )
+        assert r.status_code == 503
+        assert "Watermark key not configured" in r.json()["detail"]
 
 
 # ── Category 2: Enhanced Simulation (6 tests) ───────────────────

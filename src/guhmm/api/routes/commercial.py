@@ -1,7 +1,10 @@
-"""Commercial view routes (Layer 3b) — Sprint 35.
+"""Commercial view routes (Layer 3b) — Sprint 35, hardened Sprint 50.
 
 3 endpoints: watermarked view, epsilon budget, custom scenario.
 IP-protected: output perturbation (differential privacy) + watermarking.
+
+Sprint 50: watermark key loaded from GUHMM_WATERMARK_KEY env var.
+Missing key → 503 Service Unavailable (fail-closed).
 
 References:
     Dwork & Roth (2014) — Differential privacy (Laplace mechanism)
@@ -10,6 +13,7 @@ References:
 """
 
 import logging
+import os
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException
@@ -38,8 +42,21 @@ router = APIRouter(prefix="/api/v1/commercial", tags=["commercial"])
 # Per-client epsilon trackers
 _epsilon_trackers: dict[str, EpsilonTracker] = {}
 
-# Watermark server key (production: from env var / secrets manager)
-_WATERMARK_KEY = b"guhmm-sprint35-watermark-key-do-not-use-in-production"
+
+def _get_watermark_key() -> bytes:
+    """Load watermark key from environment. Fail-closed if missing.
+
+    Raises:
+        HTTPException: 503 if GUHMM_WATERMARK_KEY is not set.
+    """
+    key = os.environ.get("GUHMM_WATERMARK_KEY")
+    if not key:
+        logger.error("GUHMM_WATERMARK_KEY not set — commercial endpoints unavailable")
+        raise HTTPException(
+            status_code=503,
+            detail="Watermark key not configured. Set GUHMM_WATERMARK_KEY env var.",
+        )
+    return key.encode("utf-8")
 
 
 def _get_tracker(client_id: str) -> EpsilonTracker:
@@ -50,8 +67,8 @@ def _get_tracker(client_id: str) -> EpsilonTracker:
 
 
 def _get_watermark_config() -> WatermarkConfig:
-    """Get watermark configuration."""
-    return WatermarkConfig(server_key=_WATERMARK_KEY)
+    """Get watermark configuration from environment."""
+    return WatermarkConfig(server_key=_get_watermark_key())
 
 
 # ── Illustrative Layer 2 data (production: from database) ──────

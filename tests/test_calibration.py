@@ -147,6 +147,114 @@ class TestJuliaBridge:
 
 
 # ═══════════════════════════════════════════════════════════════════
+# Parameter Validation Tests (Sprint 50 security hardening)
+# ═══════════════════════════════════════════════════════════════════
+
+class TestValidateParams:
+    """Tests for validate_params() — Sprint 50 code injection prevention."""
+
+    def test_valid_params_accepted(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        result = validate_params({
+            "noise_scale": 0.02,
+            "quarters": 80,
+            "sovereign_risk_weight": 0.0,
+        })
+        assert result["noise_scale"] == 0.02
+        assert result["quarters"] == 80
+        assert result["sovereign_risk_weight"] == 0.0
+
+    def test_unknown_param_rejected(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        with pytest.raises(ValueError, match="Unknown parameter"):
+            validate_params({"nonexistent_param": 1.0})
+
+    def test_injection_via_key_rejected(self):
+        """Reject parameter names that could inject Julia code."""
+        from guhmm.calibration.julia_bridge import validate_params
+        with pytest.raises(ValueError, match="Unknown parameter"):
+            validate_params({"quarters); run(`rm -rf /`": 1.0})
+
+    def test_injection_via_malformed_name_rejected(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        with pytest.raises(ValueError, match="Unknown parameter"):
+            validate_params({"foo=1); println(": 1.0})
+
+    def test_non_numeric_value_rejected(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        with pytest.raises(ValueError, match="must be numeric"):
+            validate_params({"noise_scale": "malicious_string"})
+
+    def test_nan_rejected(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        with pytest.raises(ValueError, match="must be finite"):
+            validate_params({"noise_scale": float("nan")})
+
+    def test_inf_rejected(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        with pytest.raises(ValueError, match="must be finite"):
+            validate_params({"noise_scale": float("inf")})
+
+    def test_negative_inf_rejected(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        with pytest.raises(ValueError, match="must be finite"):
+            validate_params({"noise_scale": float("-inf")})
+
+    def test_out_of_bounds_clamped(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        # noise_scale bounds: [0.001, 0.05]
+        result = validate_params({"noise_scale": 999.0})
+        assert result["noise_scale"] == 0.05
+
+    def test_below_bounds_clamped(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        # noise_scale bounds: [0.001, 0.05]
+        result = validate_params({"noise_scale": -1.0})
+        assert result["noise_scale"] == 0.001
+
+    def test_valid_shock_profile_accepted(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        result = validate_params({"shock_profile_name": "gfc_2008"})
+        assert result["shock_profile_name"] == "gfc_2008"
+
+    def test_invalid_shock_profile_rejected(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        with pytest.raises(ValueError, match="Invalid shock_profile_name"):
+            validate_params({"shock_profile_name": "evil(); run(`whoami`)"})
+
+    def test_synthetic_params_accepted(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        result = validate_params({
+            "pn_shock_sector": 5,
+            "pn_shock_magnitude": -0.2,
+        })
+        assert result["pn_shock_sector"] == 5.0
+        assert result["pn_shock_magnitude"] == -0.2
+
+    def test_boolean_params_accepted(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        result = validate_params({
+            "enable_nbfi": 1.0,
+            "enable_coupled_dynamics": 0.0,
+        })
+        assert result["enable_nbfi"] == 1.0
+        assert result["enable_coupled_dynamics"] == 0.0
+
+    def test_empty_params_accepted(self):
+        from guhmm.calibration.julia_bridge import validate_params
+        result = validate_params({})
+        assert result == {}
+
+    def test_all_registry_params_accepted(self):
+        """Every parameter in PARAMETER_REGISTRY should be accepted."""
+        from guhmm.calibration.julia_bridge import validate_params
+        from guhmm.calibration.param_registry import PARAMETER_REGISTRY
+        params = {spec.name: spec.default for spec in PARAMETER_REGISTRY}
+        result = validate_params(params)
+        assert len(result) == len(PARAMETER_REGISTRY)
+
+
+# ═══════════════════════════════════════════════════════════════════
 # Loss Functions Tests
 # ═══════════════════════════════════════════════════════════════════
 
