@@ -108,9 +108,9 @@ V3/
 3. Architecture decisions D1-D6 documented — COMPLETE
 4. Ontology gap audit (867 → 1,200 target) — COMPLETE
 5. Data source inventory (12 sources, ~3.2M observations) — COMPLETE
-6. Live ontology schema DDL — IN PROGRESS
+6. Live ontology schema DDL — COMPLETE
 7. V3 CLAUDE.md — THIS FILE
-8. Security baseline document — IN PROGRESS
+8. Security baseline document — COMPLETE
 
 ## Sprint Roadmap (V3: Sprints 49-58)
 
