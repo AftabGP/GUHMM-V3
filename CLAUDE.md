@@ -72,9 +72,11 @@ V3/
 │       │   ├── edgar_fetcher.py      # SEC EDGAR (Sprint 50)
 │       │   ├── ffiec_fetcher.py      # FFIEC Call Reports (Sprint 51)
 │       │   ├── eba_fetcher.py        # EBA Transparency Exercise (Sprint 51)
-│       │   ├── cross_validator.py    # Cross-source validation (Sprint 51)
-│       │   ├── dfast_fetcher.py      # Fed stress tests (Sprint 52)
-│       │   └── dtcc_fetcher.py       # Swap data (Sprint 52)
+│       │   ├── cross_validator.py    # Cross-source validation (Sprints 51-52)
+│       │   ├── dfast_fetcher.py      # Fed DFAST stress tests (Sprint 52)
+│       │   ├── bis_cbs_fetcher.py    # BIS CBS bilateral exposures (Sprint 52)
+│       │   ├── imf_fsi_fetcher.py    # IMF FSI country indicators (Sprint 52)
+│       │   └── persistence.py        # PostgreSQL read/write (Sprint 52)
 │       ├── parsers/                  # NEW: XBRL + PDF extraction
 │       │   ├── xbrl_parser.py        # arelle wrapper for EBA
 │       │   └── pdf_extractor.py      # pdfplumber + Claude API fallback
@@ -99,11 +101,26 @@ V3/
 └── tests/                            # Python tests
 ```
 
-## Current Sprint: 52 — Remaining Sources + Validation
+## Current Sprint: 53 — Real Initial Conditions
 
 **Status:** NOT STARTED
 
 **Previous sprints:**
+
+### Sprint 52 — DFAST + BIS CBS + IMF FSI + Persistence + Multi-Source Validation (COMPLETE, closed 2026-04-15)
+
+**Data Track:**
+1. DFASTFetcher — Excel workbook parsing, 10 field patterns, bank name matching — COMPLETE
+2. BISCBSFetcher — SDMX API, 20×20 ExposureMatrix, C1 ultimate risk basis — COMPLETE
+3. IMFFSIFetcher — SDMX JSON API, 6 FSI indicators, country profiles — COMPLETE
+4. persistence.py — PostgreSQL read/write (institution_positions hypertable) — COMPLETE
+5. Cross-validator extended — FFIEC-vs-DFAST, institution-vs-FSI, MultiSourceValidationReport — COMPLETE
+6. DFAST_MAPPINGS (10 fields) added to field_mappings.py — COMPLETE
+7. DTCC deferred (anonymized data, FFIEC RC-L provides bank-level notionals) — DECISION D5
+8. 77 new tests — COMPLETE
+
+**Key decisions:** D1 (pattern matching > year dispatch), D2 (country-level only, bank disaggregation Sprint 53), D3 (FSI = sanity check only), D5 (DTCC deferred)
+**Tests:** 156 fetcher tests passed (79 Sprint 51 + 77 Sprint 52), 0 failed
 
 ### Sprint 51 — FFIEC + EBA Fetchers + Cross-Source Validation (COMPLETE, closed 2026-04-15)
 
