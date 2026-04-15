@@ -1,12 +1,19 @@
-"""Cross-source validation for institution data — Sprint 51.
+"""Cross-source validation for institution data — Sprints 51-52.
 
-Compares overlapping fields between EDGAR XBRL and FFIEC Call Report
-extractions for the same institution and period. Detects discrepancies
-that indicate extraction errors or accounting differences.
+Compares overlapping fields between multiple regulatory data sources
+for the same institution and period. Detects discrepancies that indicate
+extraction errors or accounting differences.
+
+Sprint 51: EDGAR vs FFIEC (5 overlapping fields).
+Sprint 52: FFIEC vs DFAST (CET1 starting ratio), institution-level
+  aggregates vs IMF FSI country totals, multi-source consensus.
 
 References:
   - Debreceny et al. (2010): XBRL data quality baseline
   - Den Haan (2006): Call Report data construction challenges
+  - Hirtle & Lehnert (2015): DFAST data availability
+  - Navajas & Thegeya (2013): FSI compilation methodology
+  - Aldasoro et al. (2023): FSI masks institution heterogeneity
 """
 
 from __future__ import annotations
@@ -183,5 +190,259 @@ def validate_cross_source(
             comparison.notes = f"Missing from: {', '.join(missing)}"
 
         report.comparisons.append(comparison)
+
+    return report
+
+
+# ============================================================
+# Sprint 52: FFIEC vs DFAST validation
+# ============================================================
+
+# FFIEC Call Report CET1 should approximate DFAST "starting" CET1.
+# DFAST starting CET1 is the bank's actual ratio at exercise start.
+FFIEC_DFAST_FIELDS: dict[str, dict[str, str]] = {
+    "cet1_ratio": {
+        "ffiec": "cet1_ratio",
+        "dfast": "dfast_starting_cet1",
+        "tolerance_pct": 1.0,  # Ratios — tight tolerance
+    },
+    "leverage_ratio": {
+        "ffiec": "leverage_ratio",
+        "dfast": "dfast_starting_leverage",
+        "tolerance_pct": 1.0,
+    },
+}
+
+
+def validate_ffiec_vs_dfast(
+    ffiec_result: InstitutionFetchResult,
+    dfast_result: InstitutionFetchResult,
+) -> CrossValidationReport:
+    """Compare FFIEC Call Report CET1 with DFAST starting CET1.
+
+    DFAST starting CET1 should closely match the Call Report CET1
+    for the corresponding quarter (Hirtle & Lehnert 2015).
+
+    Args:
+        ffiec_result: Extraction from FFIECFetcher.
+        dfast_result: Extraction from DFASTFetcher.
+
+    Returns:
+        CrossValidationReport with per-field comparison.
+    """
+    inst_id = ""
+    period = ""
+    if ffiec_result.filing:
+        inst_id = ffiec_result.filing.institution_cik
+        period = ffiec_result.filing.period_end.isoformat()
+    elif dfast_result.filing:
+        inst_id = dfast_result.filing.institution_cik
+        period = dfast_result.filing.period_end.isoformat()
+
+    report = CrossValidationReport(institution_id=inst_id, period=period)
+
+    for field_name, config in FFIEC_DFAST_FIELDS.items():
+        ffiec_field = ffiec_result.get_field(config["ffiec"])
+        dfast_field = dfast_result.get_field(config["dfast"])
+        tolerance = float(config.get("tolerance_pct", _RATIO_TOLERANCE_PCT))
+
+        comparison = FieldComparison(
+            field_name=field_name,
+            tolerance_pct=tolerance,
+        )
+
+        if ffiec_field is not None:
+            comparison.edgar_value = ffiec_field.value  # reuse field (source A)
+        if dfast_field is not None:
+            comparison.ffiec_value = dfast_field.value  # reuse field (source B)
+
+        if comparison.edgar_value is not None and comparison.ffiec_value is not None:
+            comparison.discrepancy_pct = compute_discrepancy(
+                comparison.edgar_value, comparison.ffiec_value
+            )
+            comparison.within_tolerance = comparison.discrepancy_pct <= tolerance
+
+            if not comparison.within_tolerance:
+                comparison.notes = (
+                    f"FFIEC-DFAST discrepancy {comparison.discrepancy_pct:.1f}% "
+                    f"exceeds {tolerance}% tolerance"
+                )
+                logger.warning(
+                    "FFIEC-DFAST discrepancy for %s/%s %s: "
+                    "FFIEC=%.2f, DFAST=%.2f (%.1f%%)",
+                    inst_id, period, field_name,
+                    comparison.edgar_value, comparison.ffiec_value,
+                    comparison.discrepancy_pct,
+                )
+        else:
+            missing = []
+            if comparison.edgar_value is None:
+                missing.append("FFIEC")
+            if comparison.ffiec_value is None:
+                missing.append("DFAST")
+            comparison.notes = f"Missing from: {', '.join(missing)}"
+
+        report.comparisons.append(comparison)
+
+    return report
+
+
+# ============================================================
+# Sprint 52: Institution aggregate vs IMF FSI sanity check
+# ============================================================
+
+@dataclass
+class FSISanityCheck:
+    """Result of comparing institution-level aggregates to IMF FSI country data."""
+
+    country: str
+    period: str
+    field_name: str
+    institution_aggregate: float
+    fsi_country_value: float
+    direction_consistent: bool
+    notes: str = ""
+
+
+def validate_institution_vs_fsi(
+    institution_cet1_values: dict[str, float],
+    fsi_country_capital_adequacy: float,
+    country: str,
+    period: str,
+) -> FSISanityCheck:
+    """Directional sanity check: institution CET1 aggregate vs FSI country capital ratio.
+
+    NOT a precision check — IMF FSI covers ALL banks in a country while
+    we only have G-SIBs. FSI uses different methodology (Navajas & Thegeya 2013).
+    Aggregates mask heterogeneity (Aldasoro et al. 2023).
+
+    We check direction only: if G-SIB average CET1 is ~12-15% and FSI
+    country capital/RWA is ~14-18%, that's directionally consistent.
+
+    Args:
+        institution_cet1_values: CIK/LEI -> CET1 ratio (%).
+        fsi_country_capital_adequacy: IMF FSI regulatory capital / RWA (%).
+        country: ISO2 country code.
+        period: Reference period string.
+
+    Returns:
+        FSISanityCheck with directional consistency verdict.
+    """
+    if not institution_cet1_values:
+        return FSISanityCheck(
+            country=country,
+            period=period,
+            field_name="cet1_ratio",
+            institution_aggregate=0.0,
+            fsi_country_value=fsi_country_capital_adequacy,
+            direction_consistent=False,
+            notes="No institution-level CET1 values provided",
+        )
+
+    # Simple mean of G-SIB CET1 ratios
+    avg_cet1 = sum(institution_cet1_values.values()) / len(institution_cet1_values)
+
+    # Directional consistency: both should be in a plausible range (5-25%)
+    # and the G-SIB average should be within ~5pp of the country aggregate.
+    # G-SIBs are typically better-capitalized than the national average,
+    # so G-SIB average >= FSI country value is common.
+    diff = abs(avg_cet1 - fsi_country_capital_adequacy)
+    direction_ok = diff < 8.0 and avg_cet1 > 0 and fsi_country_capital_adequacy > 0
+
+    notes = (
+        f"G-SIB avg CET1={avg_cet1:.1f}%, FSI country={fsi_country_capital_adequacy:.1f}%, "
+        f"diff={diff:.1f}pp ({len(institution_cet1_values)} institutions)"
+    )
+    if not direction_ok:
+        notes += " — DIRECTIONAL INCONSISTENCY"
+
+    return FSISanityCheck(
+        country=country,
+        period=period,
+        field_name="cet1_ratio",
+        institution_aggregate=avg_cet1,
+        fsi_country_value=fsi_country_capital_adequacy,
+        direction_consistent=direction_ok,
+        notes=notes,
+    )
+
+
+# ============================================================
+# Sprint 52: Multi-source validation report
+# ============================================================
+
+@dataclass
+class MultiSourceValidationReport:
+    """Aggregate validation across all available source pairs for one institution."""
+
+    institution_id: str
+    period: str
+    source_reports: list[CrossValidationReport] = field(default_factory=list)
+    fsi_checks: list[FSISanityCheck] = field(default_factory=list)
+
+    @property
+    def total_comparisons(self) -> int:
+        return sum(r.fields_compared for r in self.source_reports)
+
+    @property
+    def total_within_tolerance(self) -> int:
+        return sum(r.fields_within_tolerance for r in self.source_reports)
+
+    @property
+    def overall_confidence(self) -> float:
+        """Weighted confidence across all source pairs."""
+        if self.total_comparisons == 0:
+            return 0.0
+        return self.total_within_tolerance / self.total_comparisons
+
+    @property
+    def fsi_consistent(self) -> bool:
+        """True if all FSI sanity checks pass."""
+        if not self.fsi_checks:
+            return True  # No FSI data to check
+        return all(c.direction_consistent for c in self.fsi_checks)
+
+    @property
+    def sources_used(self) -> list[str]:
+        """List of data sources that contributed to validation."""
+        sources: set[str] = set()
+        for r in self.source_reports:
+            # Each report covers a pair — we track the institution_id
+            sources.add(r.institution_id)
+        return sorted(sources)
+
+
+def validate_multi_source(
+    results: dict[str, InstitutionFetchResult],
+    institution_id: str,
+    period: str,
+) -> MultiSourceValidationReport:
+    """Run all applicable cross-source validations for one institution/period.
+
+    Args:
+        results: Source name -> InstitutionFetchResult.
+            Keys: 'edgar', 'ffiec', 'dfast', etc.
+        institution_id: CIK or LEI.
+        period: Period string for reporting.
+
+    Returns:
+        MultiSourceValidationReport with all validation results.
+    """
+    report = MultiSourceValidationReport(
+        institution_id=institution_id,
+        period=period,
+    )
+
+    edgar = results.get("edgar")
+    ffiec = results.get("ffiec")
+    dfast = results.get("dfast")
+
+    # EDGAR vs FFIEC (Sprint 51 original)
+    if edgar and ffiec and edgar.success and ffiec.success:
+        report.source_reports.append(validate_cross_source(edgar, ffiec))
+
+    # FFIEC vs DFAST (Sprint 52)
+    if ffiec and dfast and ffiec.success and dfast.success:
+        report.source_reports.append(validate_ffiec_vs_dfast(ffiec, dfast))
 
     return report

@@ -705,6 +705,123 @@ DEFERRED_FIELDS: dict[str, str] = {
 }
 
 
+# ── Fed DFAST Stress Test mappings (Sprint 52) ────────────────────
+# DFAST results published annually as Excel workbooks.
+# Values are in PERCENT for ratios, USD BILLIONS for dollar amounts.
+# Key use: validation benchmark for GUHMM crisis simulations.
+# References:
+#   - Hirtle & Lehnert (2015): DFAST field-by-field data availability catalog
+#   - Guerrieri & Welch (2024): model-implied capital depletion vs DFAST
+#   - Flannery, Hirtle & Kovner (2017): extracting bank-level CET1 from workbooks
+
+DFAST_MAPPINGS: list[FieldMapping] = [
+    FieldMapping(
+        field_name="dfast_starting_cet1",
+        xbrl_concept="",
+        display_name="DFAST Starting CET1 Ratio",
+        category="capital",
+        unit="pct",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="dfast_excel",
+    ),
+    FieldMapping(
+        field_name="dfast_min_cet1",
+        xbrl_concept="",
+        display_name="DFAST Minimum CET1 Ratio (Severely Adverse)",
+        category="capital",
+        unit="pct",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="dfast_excel",
+    ),
+    FieldMapping(
+        field_name="dfast_ending_cet1",
+        xbrl_concept="",
+        display_name="DFAST Ending CET1 Ratio",
+        category="capital",
+        unit="pct",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="dfast_excel",
+    ),
+    FieldMapping(
+        field_name="dfast_ppnr",
+        xbrl_concept="",
+        display_name="DFAST Cumulative PPNR",
+        category="income",
+        unit="usd_bn",
+        tier=1,
+        default_confidence=0.95,
+        extraction_source="dfast_excel",
+    ),
+    FieldMapping(
+        field_name="dfast_loan_losses_total",
+        xbrl_concept="",
+        display_name="DFAST Total Projected Loan Losses",
+        category="risk",
+        unit="usd_bn",
+        tier=1,
+        default_confidence=0.95,
+        extraction_source="dfast_excel",
+    ),
+    FieldMapping(
+        field_name="dfast_loan_losses_cre",
+        xbrl_concept="",
+        display_name="DFAST CRE Loan Losses",
+        category="risk",
+        unit="usd_bn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="dfast_excel",
+    ),
+    FieldMapping(
+        field_name="dfast_loan_losses_residential",
+        xbrl_concept="",
+        display_name="DFAST Residential Mortgage Losses",
+        category="risk",
+        unit="usd_bn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="dfast_excel",
+    ),
+    FieldMapping(
+        field_name="dfast_trading_losses",
+        xbrl_concept="",
+        display_name="DFAST Trading and Counterparty Losses",
+        category="risk",
+        unit="usd_bn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="dfast_excel",
+    ),
+    FieldMapping(
+        field_name="dfast_other_losses",
+        xbrl_concept="",
+        display_name="DFAST Other Losses/Gains",
+        category="risk",
+        unit="usd_bn",
+        tier=2,
+        default_confidence=0.85,
+        extraction_source="dfast_excel",
+    ),
+    FieldMapping(
+        field_name="dfast_starting_leverage",
+        xbrl_concept="",
+        display_name="DFAST Starting Tier 1 Leverage Ratio",
+        category="capital",
+        unit="pct",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="dfast_excel",
+    ),
+]
+
+DFAST_MAPPING_BY_FIELD: dict[str, FieldMapping] = {
+    m.field_name: m for m in DFAST_MAPPINGS
+}
+
+
 # ── Combined mapping registries ──────────────────────────────────
 
 FFIEC_MAPPING_BY_MDRM: dict[str, FieldMapping] = {
