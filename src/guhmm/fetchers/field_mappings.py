@@ -24,15 +24,19 @@ class FieldMapping:
     """Mapping from XBRL concept to canonical V3 field."""
 
     field_name: str  # Canonical name in field_dictionary
-    xbrl_concept: str  # US-GAAP XBRL concept
+    xbrl_concept: str  # US-GAAP XBRL concept (empty for non-XBRL sources)
     display_name: str  # Human-readable label
     category: str  # 'capital', 'assets', 'liabilities', 'income', 'risk'
-    unit: str  # Default unit
-    tier: int  # 1 = core financials, 2 = granular facts
+    unit: str  # Default unit: 'usd_mn', 'ratio', 'pct', 'count'
+    tier: int  # 1 = core financials, 2 = granular facts, 3 = supplementary
     default_confidence: float  # Expected extraction confidence
-    extraction_source: str  # 'balance_sheet', 'income_statement', 'facts'
+    extraction_source: str  # 'balance_sheet', 'income_statement', 'facts', 'ffiec_bulk', 'eba_csv'
     alternative_concepts: tuple[str, ...] = ()  # Fallback XBRL concepts
     julia_field: Optional[str] = None  # Corresponding Julia agent field
+    mdrm_code: Optional[str] = None  # FFIEC MDRM code (Sprint 51)
+    ffiec_schedule: Optional[str] = None  # FFIEC schedule name (RC, RC-R, RC-B, etc.)
+    eba_template: Optional[str] = None  # EBA COREP/FINREP template (C 01.00, F 01.01, etc.)
+    eba_csv_file: Optional[str] = None  # EBA CSV file (tr_oth, tr_sov, tr_cre, tr_mrk)
 
 
 # ── Tier 1: Core financial statement fields (get_financials) ──────
@@ -213,16 +217,504 @@ def get_all_xbrl_concepts() -> list[str]:
     return concepts
 
 
-# ── Fields deferred to Sprint 51 (FFIEC MDRM codes) ──────────────
-# These are NOT in standard US-GAAP XBRL taxonomy.
-# FFIEC Call Reports use standardized MDRM codes across all US banks.
+# ── FFIEC Call Report mappings (Sprint 51) ───────────────────────
+# MDRM = Micro Data Reference Manual (Federal Reserve).
+# RCFD = consolidated (foreign + domestic), RCON = domestic only.
+# Capital ratios stored as DECIMAL FRACTIONS (0.125 = 12.5%).
+# Dollar amounts in THOUSANDS (divide by 1000 for millions).
+# References:
+#   - Kashyap & Stein (2000): Call Report panel extraction gold standard
+#   - Den Haan (2006): RCFD/RCON mapping manual
+#   - FDIC Schedule RC-R Part I instructions (2024)
+
+FFIEC_MAPPINGS: list[FieldMapping] = [
+    # ── Schedule RC: Balance Sheet ──
+    FieldMapping(
+        field_name="total_assets",
+        xbrl_concept="",
+        display_name="Total Assets",
+        category="assets",
+        unit="usd_mn",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD2170",
+        ffiec_schedule="RC",
+    ),
+    FieldMapping(
+        field_name="total_liabilities",
+        xbrl_concept="",
+        display_name="Total Liabilities",
+        category="liabilities",
+        unit="usd_mn",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD2948",
+        ffiec_schedule="RC",
+    ),
+    FieldMapping(
+        field_name="total_equity",
+        xbrl_concept="",
+        display_name="Total Bank Equity Capital",
+        category="capital",
+        unit="usd_mn",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD3210",
+        ffiec_schedule="RC",
+        julia_field="equity",
+    ),
+    # ── Schedule RC-R Part I: Regulatory Capital ──
+    FieldMapping(
+        field_name="cet1_capital",
+        xbrl_concept="",
+        display_name="CET1 Capital",
+        category="capital",
+        unit="usd_mn",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFAP742",
+        ffiec_schedule="RC-R",
+    ),
+    FieldMapping(
+        field_name="cet1_ratio",
+        xbrl_concept="",
+        display_name="CET1 Capital Ratio",
+        category="capital",
+        unit="ratio",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCON7273",
+        ffiec_schedule="RC-R",
+        julia_field="cet1_ratio",
+    ),
+    FieldMapping(
+        field_name="tier1_capital",
+        xbrl_concept="",
+        display_name="Tier 1 Capital",
+        category="capital",
+        unit="usd_mn",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFAP794",
+        ffiec_schedule="RC-R",
+    ),
+    FieldMapping(
+        field_name="tier1_ratio",
+        xbrl_concept="",
+        display_name="Tier 1 Capital Ratio",
+        category="capital",
+        unit="ratio",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCON7274",
+        ffiec_schedule="RC-R",
+    ),
+    FieldMapping(
+        field_name="total_capital",
+        xbrl_concept="",
+        display_name="Total Regulatory Capital",
+        category="capital",
+        unit="usd_mn",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFAP795",
+        ffiec_schedule="RC-R",
+    ),
+    FieldMapping(
+        field_name="total_capital_ratio",
+        xbrl_concept="",
+        display_name="Total Capital Ratio",
+        category="capital",
+        unit="ratio",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCON7275",
+        ffiec_schedule="RC-R",
+    ),
+    FieldMapping(
+        field_name="rwa",
+        xbrl_concept="",
+        display_name="Total Risk-Weighted Assets",
+        category="capital",
+        unit="usd_mn",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFAA223",
+        ffiec_schedule="RC-R",
+        julia_field="risk_weighted_assets",
+    ),
+    FieldMapping(
+        field_name="leverage_ratio",
+        xbrl_concept="",
+        display_name="Tier 1 Leverage Ratio",
+        category="capital",
+        unit="ratio",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCON7204",
+        ffiec_schedule="RC-R",
+    ),
+    # ── Schedule RC-C: Loans ──
+    FieldMapping(
+        field_name="total_loans_gross",
+        xbrl_concept="",
+        display_name="Total Loans and Leases (Gross)",
+        category="assets",
+        unit="usd_mn",
+        tier=2,
+        default_confidence=0.95,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD2122",
+        ffiec_schedule="RC-C",
+        julia_field="loans",
+    ),
+    FieldMapping(
+        field_name="total_loans_net",
+        xbrl_concept="",
+        display_name="Total Loans and Leases (Net)",
+        category="assets",
+        unit="usd_mn",
+        tier=2,
+        default_confidence=0.95,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD2125",
+        ffiec_schedule="RC-C",
+    ),
+    # ── Schedule RC-E: Deposits ──
+    FieldMapping(
+        field_name="total_deposits",
+        xbrl_concept="",
+        display_name="Total Deposits (Consolidated)",
+        category="liabilities",
+        unit="usd_mn",
+        tier=2,
+        default_confidence=0.95,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD2200",
+        ffiec_schedule="RC-E",
+        julia_field="deposits",
+    ),
+    # ── Schedule RI: Income Statement ──
+    FieldMapping(
+        field_name="net_income",
+        xbrl_concept="",
+        display_name="Net Income",
+        category="income",
+        unit="usd_mn",
+        tier=2,
+        default_confidence=0.95,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RIAD4340",
+        ffiec_schedule="RI",
+    ),
+    # ── Schedule RC: Trading Assets ──
+    FieldMapping(
+        field_name="trading_assets",
+        xbrl_concept="",
+        display_name="Trading Account Assets",
+        category="assets",
+        unit="usd_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD3545",
+        ffiec_schedule="RC",
+    ),
+    # ── Schedule RC-B: Securities (Sovereign Holdings) ──
+    FieldMapping(
+        field_name="us_treasury_htm",
+        xbrl_concept="",
+        display_name="US Treasury Securities (HTM Amortized Cost)",
+        category="assets",
+        unit="usd_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD0211",
+        ffiec_schedule="RC-B",
+        julia_field="sovereign_bonds",
+    ),
+    FieldMapping(
+        field_name="us_treasury_afs",
+        xbrl_concept="",
+        display_name="US Treasury Securities (AFS Fair Value)",
+        category="assets",
+        unit="usd_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD1287",
+        ffiec_schedule="RC-B",
+    ),
+    FieldMapping(
+        field_name="total_securities_htm",
+        xbrl_concept="",
+        display_name="Total HTM Securities (Amortized Cost)",
+        category="assets",
+        unit="usd_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD1754",
+        ffiec_schedule="RC-B",
+    ),
+    FieldMapping(
+        field_name="total_securities_afs",
+        xbrl_concept="",
+        display_name="Total AFS Securities (Fair Value)",
+        category="assets",
+        unit="usd_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFD1773",
+        ffiec_schedule="RC-B",
+    ),
+    # ── Schedule RC-L: Derivatives ──
+    FieldMapping(
+        field_name="derivative_notional",
+        xbrl_concept="",
+        display_name="Derivative Notional Amount",
+        category="risk",
+        unit="usd_mn",
+        tier=3,
+        default_confidence=0.85,
+        extraction_source="ffiec_bulk",
+        mdrm_code="RCFDA126",
+        ffiec_schedule="RC-L",
+    ),
+]
+
+# ── EBA Transparency Exercise mappings (Sprint 51) ──────────────
+# EBA publishes 4 CSV files per exercise year: tr_oth, tr_sov, tr_cre, tr_mrk.
+# Capital ratios in PERCENTAGE format (12.5 = 12.5%).
+# Dollar amounts in MILLIONS of reporting currency (EUR for most).
+# References:
+#   - Poledna et al. (2019): ABM calibrated to 286 EU banks using EBA data
+#   - ECB BEAST model WP 2469 (2020): stress test calibrated to EBA data
+#   - EBA Staff Paper No. 21 (2025): distress prediction from TE data
+
+EBA_MAPPINGS: list[FieldMapping] = [
+    # ── tr_oth.csv: Capital, leverage, P&L ──
+    FieldMapping(
+        field_name="cet1_ratio",
+        xbrl_concept="",
+        display_name="CET1 Ratio",
+        category="capital",
+        unit="pct",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="eba_csv",
+        eba_template="C 03.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="tier1_ratio",
+        xbrl_concept="",
+        display_name="Tier 1 Ratio",
+        category="capital",
+        unit="pct",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="eba_csv",
+        eba_template="C 03.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="total_capital_ratio",
+        xbrl_concept="",
+        display_name="Total Capital Ratio",
+        category="capital",
+        unit="pct",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="eba_csv",
+        eba_template="C 03.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="rwa",
+        xbrl_concept="",
+        display_name="Total Risk Exposure Amount",
+        category="capital",
+        unit="eur_mn",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="eba_csv",
+        eba_template="C 02.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="leverage_ratio",
+        xbrl_concept="",
+        display_name="Leverage Ratio",
+        category="capital",
+        unit="pct",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="eba_csv",
+        eba_template="C 47.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="total_assets",
+        xbrl_concept="",
+        display_name="Total Assets",
+        category="assets",
+        unit="eur_mn",
+        tier=1,
+        default_confidence=1.0,
+        extraction_source="eba_csv",
+        eba_template="F 01.01",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="cet1_capital",
+        xbrl_concept="",
+        display_name="CET1 Capital",
+        category="capital",
+        unit="eur_mn",
+        tier=2,
+        default_confidence=0.95,
+        extraction_source="eba_csv",
+        eba_template="C 01.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="total_own_funds",
+        xbrl_concept="",
+        display_name="Total Own Funds",
+        category="capital",
+        unit="eur_mn",
+        tier=2,
+        default_confidence=0.95,
+        extraction_source="eba_csv",
+        eba_template="C 01.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="rwa_credit",
+        xbrl_concept="",
+        display_name="Credit Risk RWA",
+        category="capital",
+        unit="eur_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="eba_csv",
+        eba_template="C 02.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="rwa_market",
+        xbrl_concept="",
+        display_name="Market Risk RWA",
+        category="capital",
+        unit="eur_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="eba_csv",
+        eba_template="C 02.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="net_income",
+        xbrl_concept="",
+        display_name="Net Income",
+        category="income",
+        unit="eur_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="eba_csv",
+        eba_template="F 02.00",
+        eba_csv_file="tr_oth",
+    ),
+    FieldMapping(
+        field_name="npl_ratio",
+        xbrl_concept="",
+        display_name="Non-Performing Loans Ratio",
+        category="risk",
+        unit="pct",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="eba_csv",
+        eba_template="F 18.00",
+        eba_csv_file="tr_oth",
+    ),
+    # ── tr_sov.csv: Sovereign exposures by counterparty country ──
+    FieldMapping(
+        field_name="sovereign_exposure_carrying",
+        xbrl_concept="",
+        display_name="Sovereign Exposure (Carrying Amount)",
+        category="assets",
+        unit="eur_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="eba_csv",
+        eba_template="sovereign",
+        eba_csv_file="tr_sov",
+    ),
+    FieldMapping(
+        field_name="sovereign_exposure_net",
+        xbrl_concept="",
+        display_name="Sovereign Exposure (Net Direct Position)",
+        category="assets",
+        unit="eur_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="eba_csv",
+        eba_template="sovereign",
+        eba_csv_file="tr_sov",
+    ),
+    FieldMapping(
+        field_name="sovereign_exposure_rwa",
+        xbrl_concept="",
+        display_name="Sovereign Exposure (Risk Exposure Amount)",
+        category="risk",
+        unit="eur_mn",
+        tier=2,
+        default_confidence=0.9,
+        extraction_source="eba_csv",
+        eba_template="sovereign",
+        eba_csv_file="tr_sov",
+    ),
+]
+
+
+# ── Deferred fields documentation (Sprint 50) ─────────────────────
+# These fields were deferred from EDGAR XBRL to FFIEC Call Reports.
+# Now implemented via FFIEC_MAPPINGS above. Kept for backward
+# compatibility with existing tests.
 
 DEFERRED_FIELDS: dict[str, str] = {
-    "cet1_ratio": "RCFAP793",
-    "tier1_ratio": "RCFAP794",
-    "total_capital_ratio": "RCFAP795",
+    "cet1_ratio": "RCON7273",
     "rwa": "RCFAA223",
-    "leverage_ratio": "RCFD7204",
+    "leverage_ratio": "RCON7204",
     "lcr": "N/A — LCR not in Call Reports, separate FR 2052a",
     "sovereign_holdings": "Schedule RC-B item 2 (US Treasury + agencies)",
+}
+
+
+# ── Combined mapping registries ──────────────────────────────────
+
+FFIEC_MAPPING_BY_MDRM: dict[str, FieldMapping] = {
+    m.mdrm_code: m for m in FFIEC_MAPPINGS if m.mdrm_code
+}
+
+FFIEC_MAPPING_BY_FIELD: dict[str, FieldMapping] = {
+    m.field_name: m for m in FFIEC_MAPPINGS
+}
+
+EBA_MAPPING_BY_FIELD: dict[str, FieldMapping] = {
+    m.field_name: m for m in EBA_MAPPINGS
 }

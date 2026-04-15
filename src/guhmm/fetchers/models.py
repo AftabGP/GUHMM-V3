@@ -85,46 +85,144 @@ class InstitutionFetchResult(BaseModel):
         return None
 
 
-# 8 US G-SIBs targeted in Sprint 50
+# 8 US G-SIBs targeted in Sprint 50 (keyed by SEC CIK)
+# RSSD IDs added Sprint 51 for FFIEC Call Report lookup.
+# rssd_bank = bank subsidiary (Call Reports, FFIEC 031)
+# rssd_bhc = holding company (FR Y-9C, deferred to Sprint 52)
 US_GSIBS: dict[str, dict] = {
     "0000019617": {
         "name": "JPMorgan Chase & Co.",
         "ticker": "JPM",
         "fsb_bucket": 4,
+        "rssd_bank": "852218",
+        "rssd_bhc": "1039502",
+        "bank_name": "JPMorgan Chase Bank, National Association",
     },
     "0000070858": {
         "name": "Bank of America Corporation",
         "ticker": "BAC",
         "fsb_bucket": 3,
+        "rssd_bank": "480228",
+        "rssd_bhc": "1073757",
+        "bank_name": "Bank of America, National Association",
     },
     "0000831001": {
         "name": "Citigroup Inc.",
         "ticker": "C",
         "fsb_bucket": 3,
+        "rssd_bank": "476810",
+        "rssd_bhc": "1951350",
+        "bank_name": "Citibank, National Association",
     },
     "0000886982": {
         "name": "The Goldman Sachs Group, Inc.",
         "ticker": "GS",
         "fsb_bucket": 2,
+        "rssd_bank": "2182786",
+        "rssd_bhc": "2380443",
+        "bank_name": "Goldman Sachs Bank USA",
     },
     "0000895421": {
         "name": "Morgan Stanley",
         "ticker": "MS",
         "fsb_bucket": 2,
+        "rssd_bank": "1456501",
+        "rssd_bhc": "2162966",
+        "bank_name": "Morgan Stanley Bank, National Association",
     },
     "0000072971": {
         "name": "Wells Fargo & Company",
         "ticker": "WFC",
         "fsb_bucket": 2,
+        "rssd_bank": "451965",
+        "rssd_bhc": "1120754",
+        "bank_name": "Wells Fargo Bank, National Association",
     },
     "0001390777": {
         "name": "The Bank of New York Mellon Corporation",
         "ticker": "BK",
         "fsb_bucket": 1,
+        "rssd_bank": "541101",
+        "rssd_bhc": "3587146",
+        "bank_name": "The Bank of New York Mellon",
     },
     "0000093751": {
         "name": "State Street Corporation",
         "ticker": "STT",
         "fsb_bucket": 1,
+        "rssd_bank": "35301",
+        "rssd_bhc": "1111435",
+        "bank_name": "State Street Bank and Trust Company",
     },
 }
+
+# Reverse lookup: RSSD bank ID → CIK
+RSSD_TO_CIK: dict[str, str] = {
+    v["rssd_bank"]: cik for cik, v in US_GSIBS.items()
+}
+
+# 7 EU-headquartered G-SIBs (FSB 2025 list), keyed by LEI — Sprint 51
+EU_GSIBS: dict[str, dict] = {
+    "R0MUWSFPU8MPRO8K5P83": {
+        "name": "BNP Paribas",
+        "country": "FR",
+        "fsb_bucket": 2,
+    },
+    "969500TJ5KRTCJQWXH05": {
+        "name": "Groupe Credit Agricole",
+        "country": "FR",
+        "fsb_bucket": 2,
+    },
+    "O2RNE8IBXP4R0TD8PU41": {
+        "name": "Societe Generale",
+        "country": "FR",
+        "fsb_bucket": 1,
+    },
+    "9695005MSX1OYEMGDF46": {
+        "name": "Groupe BPCE",
+        "country": "FR",
+        "fsb_bucket": 1,
+    },
+    "7LTWFZYICNSX8D621K86": {
+        "name": "Deutsche Bank",
+        "country": "DE",
+        "fsb_bucket": 1,
+    },
+    "549300NYKK9MWM7GGW15": {
+        "name": "ING Groep",
+        "country": "NL",
+        "fsb_bucket": 1,
+    },
+    "5493006QMFDDMYWIAM13": {
+        "name": "Banco Santander",
+        "country": "ES",
+        "fsb_bucket": 1,
+    },
+}
+
+# Non-EU European G-SIBs in EBA data (UK + Switzerland), keyed by LEI — Sprint 51
+UK_CH_GSIBS: dict[str, dict] = {
+    "MLU0ZO3ML4LN2LL2TL39": {
+        "name": "HSBC Holdings",
+        "country": "GB",
+        "fsb_bucket": 3,
+    },
+    "G5GSEF7VJP5I7OUK5573": {
+        "name": "Barclays",
+        "country": "GB",
+        "fsb_bucket": 2,
+    },
+    "U4LOSYZ7YG4W3S5F2G91": {
+        "name": "Standard Chartered",
+        "country": "GB",
+        "fsb_bucket": 1,
+    },
+    "BFM8T61CT2L1QCEMIK50": {
+        "name": "UBS Group",
+        "country": "CH",
+        "fsb_bucket": 2,
+    },
+}
+
+# Combined EU + UK/CH G-SIBs for EBA fetcher
+ALL_EBA_GSIBS: dict[str, dict] = {**EU_GSIBS, **UK_CH_GSIBS}

@@ -70,9 +70,10 @@ V3/
 │       ├── fetchers/                 # NEW: institution-level fetchers
 │       │   ├── base_institution_fetcher.py
 │       │   ├── edgar_fetcher.py      # SEC EDGAR (Sprint 50)
-│       │   ├── ffiec_fetcher.py      # Fed Call Reports (Sprint 51)
-│       │   ├── eba_fetcher.py        # EBA Pillar 3 XBRL (Sprint 51)
-│       │   ├── dfast_fetcher.py      # Fed stress tests (Sprint 51)
+│       │   ├── ffiec_fetcher.py      # FFIEC Call Reports (Sprint 51)
+│       │   ├── eba_fetcher.py        # EBA Transparency Exercise (Sprint 51)
+│       │   ├── cross_validator.py    # Cross-source validation (Sprint 51)
+│       │   ├── dfast_fetcher.py      # Fed stress tests (Sprint 52)
 │       │   └── dtcc_fetcher.py       # Swap data (Sprint 52)
 │       ├── parsers/                  # NEW: XBRL + PDF extraction
 │       │   ├── xbrl_parser.py        # arelle wrapper for EBA
@@ -98,11 +99,24 @@ V3/
 └── tests/                            # Python tests
 ```
 
-## Current Sprint: 51 — FFIEC + EBA Fetchers
+## Current Sprint: 52 — Remaining Sources + Validation
 
-**Status:** PLANNING
+**Status:** NOT STARTED
 
 **Previous sprints:**
+
+### Sprint 51 — FFIEC + EBA Fetchers + Cross-Source Validation (COMPLETE, closed 2026-04-15)
+
+**Data Track:**
+1. FFIECFetcher — bulk TSV parsing, 21 MDRM-coded fields, 6 schedules — COMPLETE
+2. EBAFetcher — Transparency Exercise CSV parsing, 15 fields, sovereign exposures — COMPLETE
+3. Cross-source validator — EDGAR vs FFIEC, 5 overlapping fields, tolerance checks — COMPLETE
+4. FFIEC_MAPPINGS (21 fields) + EBA_MAPPINGS (15 fields) — COMPLETE
+5. EU_GSIBS (7 banks), UK_CH_GSIBS (4 banks), RSSD mappings — COMPLETE
+6. 79 new tests — COMPLETE
+
+**G-SIB coverage:** 8 US (via CIK + RSSD) + 7 EU + 4 UK/CH (via LEI) = 19 G-SIBs
+**Tests:** 118 fetcher tests passed, 0 failed (39 Sprint 50 + 79 Sprint 51)
 
 ### Sprint 50 — SEC EDGAR + Security Hardening (COMPLETE, closed 2026-04-15)
 
