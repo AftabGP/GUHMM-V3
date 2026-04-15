@@ -267,12 +267,30 @@ class IMFFSIFetcher:
         """Return list of supported indicator codes."""
         return list(FSI_INDICATORS.keys())
 
+    @staticmethod
+    def _validate_country(code: str) -> bool:
+        """Validate country code against whitelist (SSRF prevention)."""
+        import re
+        return bool(re.match(r"^[A-Z]{2}$", code))
+
+    @staticmethod
+    def _validate_indicator(code: str) -> bool:
+        """Validate indicator code against whitelist (SSRF prevention)."""
+        return code in FSI_INDICATORS
+
     def _query_api(
         self,
         country_code: str,
         indicator_code: str,
     ) -> list[FSIObservation]:
         """Query IMF SDMX JSON API for FSI data."""
+        if not self._validate_country(country_code):
+            logger.error("Invalid country code: %s", country_code)
+            return []
+        if not self._validate_indicator(indicator_code):
+            logger.error("Invalid indicator code: %s", indicator_code)
+            return []
+
         try:
             import requests
         except ImportError:
@@ -427,14 +445,21 @@ class IMFFSIFetcher:
     def _load_cache_file(self, path: Path) -> list[FSIObservation]:
         """Load observations from JSON cache file."""
         records = json.loads(path.read_text())
-        return [
-            FSIObservation(
-                country=r["country"],
-                indicator=r["indicator"],
-                indicator_name=r.get("indicator_name", r["indicator"]),
-                value=r["value"],
-                period=r["period"],
-                unit=r.get("unit", "pct"),
-            )
-            for r in records
-        ]
+        if not isinstance(records, list):
+            raise ValueError("FSI cache file is not a JSON array")
+        result: list[FSIObservation] = []
+        for r in records:
+            if not isinstance(r, dict):
+                continue
+            # Validate required keys exist
+            if not all(k in r for k in ("country", "indicator", "value", "period")):
+                continue
+            result.append(FSIObservation(
+                country=str(r["country"]),
+                indicator=str(r["indicator"]),
+                indicator_name=str(r.get("indicator_name", r["indicator"])),
+                value=float(r["value"]),
+                period=str(r["period"]),
+                unit=str(r.get("unit", "pct")),
+            ))
+        return result

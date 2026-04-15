@@ -375,6 +375,17 @@ class DFASTFetcher(InstitutionFetcher):
         recognizable table structures across all sheets.
         """
         results: list[DFASTBankResult] = []
+
+        # Path traversal prevention: resolve and verify within cache dir
+        resolved = excel_path.resolve()
+        cache_resolved = self._cache_dir.resolve()
+        if not str(resolved).startswith(str(cache_resolved)):
+            logger.error(
+                "Path traversal blocked: %s is outside cache dir %s",
+                excel_path, self._cache_dir,
+            )
+            return results
+
         try:
             import openpyxl
         except ImportError:
@@ -382,7 +393,7 @@ class DFASTFetcher(InstitutionFetcher):
             return results
 
         try:
-            wb = openpyxl.load_workbook(excel_path, data_only=True)
+            wb = openpyxl.load_workbook(resolved, data_only=True)
             for sheet_name in wb.sheetnames:
                 sheet_lower = sheet_name.lower()
                 # Look for sheets with stress test results

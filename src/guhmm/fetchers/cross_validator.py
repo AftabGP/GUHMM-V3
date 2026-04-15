@@ -70,12 +70,29 @@ class FieldComparison:
     """Comparison result for one field across two sources."""
 
     field_name: str
-    edgar_value: Optional[float] = None
-    ffiec_value: Optional[float] = None
+    source_a_value: Optional[float] = None
+    source_b_value: Optional[float] = None
     discrepancy_pct: Optional[float] = None
     within_tolerance: Optional[bool] = None
     tolerance_pct: float = _DEFAULT_TOLERANCE_PCT
     notes: str = ""
+
+    # Backward-compatible aliases for Sprint 51 code that uses edgar/ffiec names
+    @property
+    def edgar_value(self) -> Optional[float]:
+        return self.source_a_value
+
+    @edgar_value.setter
+    def edgar_value(self, v: Optional[float]) -> None:
+        self.source_a_value = v
+
+    @property
+    def ffiec_value(self) -> Optional[float]:
+        return self.source_b_value
+
+    @ffiec_value.setter
+    def ffiec_value(self, v: Optional[float]) -> None:
+        self.source_b_value = v
 
 
 @dataclass

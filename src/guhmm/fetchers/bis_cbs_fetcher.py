@@ -316,6 +316,17 @@ class BISCBSFetcher:
 
         return data
 
+    @staticmethod
+    def _validate_country(code: str) -> bool:
+        """Validate country code against whitelist (SSRF prevention)."""
+        import re
+        return bool(re.match(r"^[A-Z]{2}$", code))
+
+    @staticmethod
+    def _validate_basis(basis: str) -> bool:
+        """Validate basis code against whitelist (SSRF prevention)."""
+        return basis in ("C1", "B4")
+
     def _query_api(
         self,
         reference_date: date,
@@ -326,6 +337,10 @@ class BISCBSFetcher:
 
         Returns list of BISObservation.
         """
+        if not self._validate_basis(basis):
+            logger.error("Invalid basis code: %s", basis)
+            return []
+
         try:
             import requests
         except ImportError:
@@ -339,6 +354,9 @@ class BISCBSFetcher:
         observations: list[BISObservation] = []
 
         for reporting in countries:
+            if not self._validate_country(reporting):
+                logger.warning("Skipping invalid country code: %s", reporting)
+                continue
             # BIS CBS SDMX key format varies by dataset version
             # Simple approach: query per reporting country
             url = (
@@ -427,14 +445,21 @@ class BISCBSFetcher:
     def _load_cache_file(self, path: Path) -> list[BISObservation]:
         """Load observations from JSON cache file."""
         records = json.loads(path.read_text())
-        return [
-            BISObservation(
-                reporting_country=r["reporting"],
-                counterparty_country=r["counterparty"],
-                value=r["value"],
-                reference_date=date.fromisoformat(r["date"]),
-                basis=r["basis"],
-                measure=r.get("measure", "S"),
-            )
-            for r in records
-        ]
+        if not isinstance(records, list):
+            raise ValueError("BIS cache file is not a JSON array")
+        result: list[BISObservation] = []
+        for r in records:
+            if not isinstance(r, dict):
+                continue
+            # Validate required keys exist and have correct types
+            if not all(k in r for k in ("reporting", "counterparty", "value", "date", "basis")):
+                continue
+            result.append(BISObservation(
+                reporting_country=str(r["reporting"]),
+                counterparty_country=str(r["counterparty"]),
+                value=float(r["value"]),
+                reference_date=date.fromisoformat(str(r["date"])),
+                basis=str(r["basis"]),
+                measure=str(r.get("measure", "S")),
+            ))
+        return result

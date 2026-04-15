@@ -473,20 +473,23 @@ class TestFieldComparison:
     def test_basic_comparison(self):
         fc = FieldComparison(
             field_name="total_assets",
-            edgar_value=3_742_567.0,
-            ffiec_value=3_750_000.0,
+            source_a_value=3_742_567.0,
+            source_b_value=3_750_000.0,
             discrepancy_pct=0.2,
             within_tolerance=True,
             tolerance_pct=5.0,
         )
         assert fc.within_tolerance is True
         assert fc.discrepancy_pct < 5.0
+        # Backward-compatible property aliases
+        assert fc.edgar_value == 3_742_567.0
+        assert fc.ffiec_value == 3_750_000.0
 
     def test_missing_source(self):
         fc = FieldComparison(
             field_name="total_assets",
-            edgar_value=3_742_567.0,
-            ffiec_value=None,
+            source_a_value=3_742_567.0,
+            source_b_value=None,
         )
         assert fc.within_tolerance is None
         assert fc.discrepancy_pct is None
