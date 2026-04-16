@@ -16,6 +16,7 @@ export BankingSystem,
 
 using ..BankMod
 using ..GSIBRegistryMod
+using ..DataLoaderMod
 
 # ── Struct ──
 
@@ -84,6 +85,44 @@ function BankingSystem(;
             jurisdiction  = rec.jurisdiction,
             gsib_bucket   = rec.gsib_bucket,
         )
+    end
+
+    BankingSystem(banks, shares, n)
+end
+
+"""
+    BankingSystem(bank_data::Vector{BankInitData}; sovereign_risk_weight=0.0)
+
+Construct a heterogeneous banking system from real institutional data (Sprint 53).
+Each bank's balance sheet comes directly from regulatory filings (EDGAR/FFIEC/EBA)
+rather than scaling system totals by market share.
+
+Market shares are computed from actual total_assets ratios.
+The `sovereign_risk_weight` override is preserved for Monte Carlo counterfactuals.
+"""
+function BankingSystem(
+    bank_data::Vector{BankInitData};
+    sovereign_risk_weight::Float64 = 0.0,
+)
+    n = length(bank_data)
+    n > 0 || throw(ArgumentError("bank_data must not be empty"))
+
+    # Compute market shares from actual total assets
+    total_assets_vec = [d.loans + d.sovereign_bonds + d.reserves + d.hqla_other for d in bank_data]
+    total_system_assets = sum(total_assets_vec)
+    shares = if total_system_assets > 0
+        total_assets_vec ./ total_system_assets
+    else
+        fill(1.0 / n, n)
+    end
+
+    banks = Vector{BankAgent}(undef, n)
+    for (i, d) in enumerate(bank_data)
+        banks[i] = bank_data_to_agent(d)
+        # Override sovereign risk weight for counterfactual analysis
+        if sovereign_risk_weight != d.sovereign_risk_weight
+            banks[i].sovereign_risk_weight = sovereign_risk_weight
+        end
     end
 
     BankingSystem(banks, shares, n)

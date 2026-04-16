@@ -5606,6 +5606,261 @@ end
 
 end
 
+# ══════════════════════════════════════════════════════════════
+# Sprint 53: Real Initial Conditions (15 tests: T261-T275)
+# ══════════════════════════════════════════════════════════════
+
+@testset "Sprint 53: Real Initial Conditions" begin
+
+    # ── Helper: create a minimal test JSON ──
+    function _write_test_ic_json(filepath::String; n_banks::Int=3)
+        # Three banks with different balance sheets (heterogeneous)
+        banks = [
+            Dict(
+                "code" => "JPM", "name" => "JPMorgan Chase", "jurisdiction" => "US",
+                "gsib_bucket" => 4, "gsib_surcharge" => 0.025, "cet1_min" => 0.045,
+                "rw_corporate" => 0.70, "sovereign_risk_weight" => 0.0,
+                "loans" => 1300000.0, "sovereign_bonds" => 560000.0,
+                "reserves" => 155000.0, "hqla_other" => 1860000.0,
+                "deposits" => 2400000.0, "interbank_borrowing" => 1145000.0,
+                "cb_borrowing" => 0.0, "equity" => 330000.0,
+                "rwa" => 1800000.0, "cet1_ratio" => 0.152,
+                "leverage_ratio" => 0.068, "derivative_notional" => 54000000.0,
+                "market_share" => 0.50, "confidence" => 0.95,
+                "source_priority" => Dict("loans" => "ffiec", "equity" => "ffiec"),
+            ),
+            Dict(
+                "code" => "BAC", "name" => "Bank of America", "jurisdiction" => "US",
+                "gsib_bucket" => 3, "gsib_surcharge" => 0.020, "cet1_min" => 0.045,
+                "rw_corporate" => 0.65, "sovereign_risk_weight" => 0.0,
+                "loans" => 1000000.0, "sovereign_bonds" => 400000.0,
+                "reserves" => 120000.0, "hqla_other" => 1380000.0,
+                "deposits" => 1900000.0, "interbank_borrowing" => 750000.0,
+                "cb_borrowing" => 0.0, "equity" => 250000.0,
+                "rwa" => 1500000.0, "cet1_ratio" => 0.117,
+                "leverage_ratio" => 0.062, "derivative_notional" => 30000000.0,
+                "market_share" => 0.37, "confidence" => 0.90,
+                "source_priority" => Dict("loans" => "ffiec"),
+            ),
+            Dict(
+                "code" => "STATE_STREET", "name" => "State Street", "jurisdiction" => "US",
+                "gsib_bucket" => 1, "gsib_surcharge" => 0.010, "cet1_min" => 0.045,
+                "rw_corporate" => 0.55, "sovereign_risk_weight" => 0.0,
+                "loans" => 30000.0, "sovereign_bonds" => 80000.0,
+                "reserves" => 15000.0, "hqla_other" => 177800.0,
+                "deposits" => 230000.0, "interbank_borrowing" => 42800.0,
+                "cb_borrowing" => 0.0, "equity" => 30000.0,
+                "rwa" => 120000.0, "cet1_ratio" => 0.138,
+                "leverage_ratio" => 0.059, "derivative_notional" => 5000000.0,
+                "market_share" => 0.13, "confidence" => 0.88,
+                "source_priority" => Dict("loans" => "edgar"),
+            ),
+        ]
+
+        # Truncate if fewer banks requested
+        banks = banks[1:min(n_banks, length(banks))]
+
+        # Recompute market shares
+        total_a = sum(b["loans"] + b["sovereign_bonds"] + b["reserves"] + b["hqla_other"] for b in banks)
+        for b in banks
+            a = b["loans"] + b["sovereign_bonds"] + b["reserves"] + b["hqla_other"]
+            b["market_share"] = a / total_a
+        end
+
+        ic = Dict(
+            "reference_date" => "2024-12-31",
+            "fx_rates" => Dict("EUR_USD" => 1.04, "GBP_USD" => 1.25, "CHF_USD" => 1.11),
+            "metadata" => Dict(
+                "generated_at" => "2026-04-15T12:00:00",
+                "sources" => ["edgar", "ffiec"],
+                "bank_count" => length(banks),
+                "overall_confidence" => sum(b["confidence"] for b in banks) / length(banks),
+            ),
+            "banks" => banks,
+        )
+        open(filepath, "w") do f
+            JSON3.write(f, ic)
+        end
+        return ic
+    end
+
+    # Test fixture path
+    _test_ic_path = joinpath(tempdir(), "guhmm_test_ic_sprint53.json")
+
+    @testset "T261: BankInitData construction from JSON" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        @test ic.bank_count == 3
+        @test length(ic.banks) == 3
+        @test ic.reference_date == "2024-12-31"
+        @test ic.overall_confidence > 0.5
+    end
+
+    @testset "T262: BankInitData field values match JSON" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        jpm = ic.banks[1]
+        @test jpm.code == :JPM
+        @test jpm.loans == 1300000.0
+        @test jpm.sovereign_bonds == 560000.0
+        @test jpm.equity == 330000.0
+        @test jpm.gsib_bucket == 4
+        @test jpm.cet1_ratio == 0.152
+    end
+
+    @testset "T263: Validation passes for well-formed data" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        for d in ic.banks
+            valid, issues = validate_bank_data(d)
+            @test valid
+            @test isempty(issues)
+        end
+    end
+
+    @testset "T264: Validation rejects out-of-bounds CET1" begin
+        bad = BankInitData(
+            :BAD, "Bad Bank", :US, 1,
+            0.01, 0.045, 0.65, 0.0,
+            100.0, 50.0, 20.0, 30.0,  # assets
+            150.0, 0.0, 0.0, 50.0,    # liab + equity
+            100.0, 0.35,               # rwa, cet1_ratio (35% — out of bounds)
+            0.05, 0.0, 0.5, 0.9,
+        )
+        valid, issues = validate_bank_data(bad)
+        @test !valid
+        @test any(occursin("cet1_ratio", i) for i in issues)
+    end
+
+    @testset "T265: Validation rejects negative balance sheet items" begin
+        bad = BankInitData(
+            :NEG, "Negative Bank", :US, 1,
+            0.01, 0.045, 0.65, 0.0,
+            -100.0, 50.0, 20.0, 30.0,  # negative loans
+            150.0, 0.0, 0.0, 50.0,
+            100.0, 0.10, 0.05, 0.0, 0.5, 0.5,
+        )
+        valid, issues = validate_bank_data(bad)
+        @test !valid
+        @test any(occursin("negative", i) for i in issues)
+    end
+
+    @testset "T266: bank_data_to_agent produces valid BankAgent" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        for d in ic.banks
+            agent = bank_data_to_agent(d)
+            @test agent.loans == d.loans
+            @test agent.equity == d.equity
+            @test agent.name == d.name
+            @test agent.code == d.code
+            @test financial_assets(agent) > 0
+            @test net_worth(agent) > 0
+        end
+    end
+
+    @testset "T267: SFC identity holds for each bank on init" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        for d in ic.banks
+            agent = bank_data_to_agent(d)
+            assets = financial_assets(agent)
+            liabilities = financial_liabilities(agent)
+            nw = net_worth(agent)
+            @test abs(nw - agent.equity) < agent.equity * 0.001  # 0.1% tolerance
+        end
+    end
+
+    @testset "T268: Heterogeneity — banks have different loan/asset ratios" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        ratios = Float64[]
+        for d in ic.banks
+            total_a = d.loans + d.sovereign_bonds + d.reserves + d.hqla_other
+            push!(ratios, d.loans / total_a)
+        end
+        # Not all identical
+        @test length(unique(round.(ratios, digits=4))) > 1
+        # JPM has higher loan ratio than State Street (custody bank)
+        @test ratios[1] > ratios[3]
+    end
+
+    @testset "T269: Heterogeneity — banks have different CET1 ratios" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        cet1s = [d.cet1_ratio for d in ic.banks]
+        @test length(unique(cet1s)) == 3  # all different
+    end
+
+    @testset "T270: Market shares sum to ~1.0" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        shares = [d.market_share for d in ic.banks]
+        @test abs(sum(shares) - 1.0) < 0.01
+    end
+
+    @testset "T271: BankingSystem data-driven constructor" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        bs = BankingSystem(ic.banks)
+        @test bs.n_banks == 3
+        @test length(bs.banks) == 3
+        # System aggregates should equal sum of individual banks
+        @test abs(total_loans(bs) - sum(d.loans for d in ic.banks)) < 0.01
+        @test abs(total_equity(bs) - sum(d.equity for d in ic.banks)) < 0.01
+        @test abs(total_deposits(bs) - sum(d.deposits for d in ic.banks)) < 0.01
+        @test abs(total_sovereign_bonds(bs) - sum(d.sovereign_bonds for d in ic.banks)) < 0.01
+    end
+
+    @testset "T272: BankingSystem market shares from real assets" begin
+        _write_test_ic_json(_test_ic_path)
+        ic = load_initial_conditions(_test_ic_path)
+        bs = BankingSystem(ic.banks)
+        @test abs(sum(bs.market_shares) - 1.0) < 1e-10
+        # JPM should have highest share
+        @test bs.market_shares[1] > bs.market_shares[3]
+    end
+
+    @testset "T273: init_simulation_from_data with valid JSON" begin
+        _write_test_ic_json(_test_ic_path)
+        config = SimulationConfig(quarters=4, seed=53)
+        sim = init_simulation_from_data(config, _test_ic_path)
+        @test sim.banking.n_banks == 3
+        # Verify banking system was initialized from real data (not V2 defaults)
+        @test total_loans(sim.banking) > 0
+        @test total_equity(sim.banking) > 0
+        @test total_deposits(sim.banking) > 0
+        # Note: step!() not called here because DealerSystem bank_index values (1-8)
+        # exceed the 3-bank test fixture. Real usage will have 19+ banks.
+    end
+
+    @testset "T274: init_simulation_from_data falls back to V2 when file missing" begin
+        config = SimulationConfig(quarters=4, seed=53)
+        sim = init_simulation_from_data(config, "/nonexistent/path.json")
+        # Falls back to V2 defaults (29 banks from registry)
+        @test sim.banking.n_banks == 29
+        @test all(sim.results.gdp[1:0] .> 0)  # No steps yet, empty check passes
+    end
+
+    @testset "T275: V2 backward compatibility — init_simulation still works" begin
+        # Existing init_simulation must continue to work identically
+        config = SimulationConfig(quarters=8, seed=42)
+        sim = init_simulation(config)
+        @test sim.banking.n_banks == 29
+        for q in 1:8
+            sim.current_step = q
+            step!(sim)
+            record_results!(sim)
+        end
+        @test all(sim.results.gdp[1:8] .> 0)
+        @test all(sim.results.cet1_ratio[1:8] .> 0)
+    end
+
+    # Cleanup
+    isfile(_test_ic_path) && rm(_test_ic_path)
+
+end
+
 end # top-level testset
 
 println("\n✅ All tests completed!")

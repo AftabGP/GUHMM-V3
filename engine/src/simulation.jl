@@ -10,7 +10,8 @@
 module SimulationMod
 
 export GUHMMSimulation, SimulationConfig, SimulationResults,
-       run_simulation, step!, record_results!, init_simulation
+       run_simulation, step!, record_results!, init_simulation,
+       init_agents_from_data, init_simulation_from_data
 
 using Random
 using ..HouseholdMod
@@ -33,6 +34,7 @@ using ..RepoMarketMod
 using ..ReflexivityMod
 using ..LedgerMod
 using ..KeenODEMod
+using ..DataLoaderMod
 using ..FinancialConditionsMod
 using ..ShockProfileMod
 
@@ -1026,6 +1028,162 @@ function init_simulation(config::SimulationConfig=SimulationConfig())::GUHMMSimu
         0.0,  # mmf_stress_prev
         0.0,  # fci_value
         cb.policy_rate,  # r_eff_value (starts at policy rate)
+    )
+end
+
+# ── Data-driven initialization (Sprint 53) ──
+
+"""
+    init_agents_from_data(config::SimulationConfig, ic::InitialConditions) -> Tuple
+
+Initialize all 16 agent types, replacing the BankingSystem with real institutional
+data from regulatory filings (Sprint 53). Non-bank agents (Household, Firm,
+CentralBank, Government, RestOfWorld, Insurer, Pension, Dealer, SwapMarket,
+HedgeFund, MMF, RealEstate, FXEnergy, ProductionNetwork, Reflexivity) use
+V2 defaults from init_agents(). Real data for non-bank agents is Sprint 54+.
+
+SFC identity preservation (5 cross-sector adjustments):
+  1. Deposits: g.deposits = bank_deposits - h.deposits - f.deposits
+     (government deposit account absorbs the identity gap; Adrian & Shin 2010 Eq. 5)
+  2. Sovereign bonds: g.bonds_outstanding = Σ all holder sovereign bond positions
+     (supply = demand identity; Pillar 2 sovereign privilege stack)
+  3. Loans: f.bank_loans = bank_loans - h.consumer_loans
+     (firm borrowing absorbs the identity gap; BoE 2014 endogenous money)
+  4. Reserves: cb.reserves_issued = Σ bank reserves
+     (CB liability = bank asset identity; balance sheet mechanics)
+  5. CB advances: cb.advances_to_banks = Σ bank CB borrowing
+     (CB asset = bank liability identity)
+
+Multiple dispatch (D1): BankingSystem(ic.banks) calls the data-driven constructor
+in agents/banking_system.jl, which computes market shares from actual total_assets
+rather than the V2 approach of scaling system totals by GSIBRecord shares.
+
+Returns 16-tuple: (h, f, bs, cb, g, r, ins, pen, ds, sm, hfs, mmfs, res, fxe, pn, reflex)
+
+Note: DealerSystem (ds) retains V2 bank_index values (1-8) referencing the first 8
+banks in the BankingSystem. This requires n_banks ≥ 8 for step!() compatibility.
+Real usage provides 19+ banks (8 US + 11 EU/UK/CH G-SIBs).
+
+References:
+  - Adrian & Shin (2010): heterogeneous balance sheets drive procyclicality
+  - Cont & Schaanning (2017): initial conditions matter for fire sale dynamics
+  - BoE (2014): money creation in the modern economy (endogenous money)
+"""
+function init_agents_from_data(config::SimulationConfig, ic::InitialConditions)
+    # Initialize non-bank agents using V2 defaults
+    h, f, _bs, cb, g, r, ins, pen, ds, sm, hfs, mmfs, res, fxe, pn, reflex = init_agents(config)
+
+    # Build BankingSystem from real data via multiple dispatch (D1)
+    # — agents/banking_system.jl BankingSystem(bank_data::Vector{BankInitData})
+    bs = BankingSystemMod.BankingSystem(
+        ic.banks;
+        sovereign_risk_weight=config.sovereign_risk_weight,
+    )
+
+    # ── SFC Cross-Sector Identity Adjustments ──
+    # Real bank data provides filing-sourced deposits/loans/reserves.
+    # Non-bank agents (h, f, g, cb) initialized from V2 defaults.
+    # Adjust residual agents to make system-wide identities bind.
+
+    # ADJ-1: Deposits identity — total bank deposits = h + f + g deposits
+    # Government deposit account absorbs the gap (Adrian & Shin 2010, Eq. 5)
+    real_total_deposits = BankingSystemMod.total_deposits(bs)
+    g.deposits = max(0.0, real_total_deposits - h.deposits - f.deposits)
+
+    # ADJ-2: Sovereign bond identity — bonds outstanding = Σ all holder positions
+    # Pillar 2 sovereign privilege: banks + CB + insurers + pensions + HH + RoW + NBFI
+    real_sov = BankingSystemMod.total_sovereign_bonds(bs) + cb.sovereign_bonds +
+               ins.sovereign_bonds + pen.sovereign_bonds + h.bonds + r.sovereign_bonds_held +
+               HedgeFundMod.total_hf_sovereign_bonds(hfs) +
+               MMFMod.total_mmf_sovereign_bonds(mmfs) +
+               (config.enable_real_estate ? RealEstateMod.total_re_sovereign_bonds(res) : 0.0)
+    g.bonds_outstanding = real_sov
+
+    # ADJ-3: Loan identity — total bank loans = firm borrowing + consumer loans
+    # Firm bank_loans absorbs the gap (BoE 2014 endogenous money creation)
+    real_total_loans = BankingSystemMod.total_loans(bs)
+    f.bank_loans = max(0.0, real_total_loans - h.consumer_loans)
+
+    # ADJ-4: Reserves identity — CB reserves issued = Σ bank reserves held
+    real_total_reserves = BankingSystemMod.total_reserves(bs)
+    cb.reserves_issued = real_total_reserves
+
+    # ADJ-5: CB advances identity — CB advances to banks = Σ bank CB borrowing
+    real_total_cb = BankingSystemMod.total_cb_borrowing(bs)
+    cb.advances_to_banks = real_total_cb
+
+    return h, f, bs, cb, g, r, ins, pen, ds, sm, hfs, mmfs, res, fxe, pn, reflex
+end
+
+"""
+    init_simulation_from_data(config::SimulationConfig, filepath::String) -> GUHMMSimulation
+
+Create a GUHMMSimulation initialized from real institutional data (Sprint 53).
+Three-path logic ensures robustness:
+  1. File exists + parses → init_agents_from_data() with real bank data
+  2. File exists + parse fails → @warn + V2 default fallback (backward compatible)
+  3. File missing → @info + V2 default fallback (development/testing mode)
+
+Fallback semantics (Adrian & Shin 2010, Section 2): when real data is unavailable,
+simulation initializes with V2 defaults from Sprints 22-23. This preserves full
+backward compatibility — all existing tests and Monte Carlo runs work unchanged.
+Non-fatal @warn/@info logs ensure debugging transparency.
+
+Keen ODE equilibrium computed from cb.policy_rate, not from real bank funding costs.
+Future work (Sprint 54): compute r_eff from actual bank spreads → adjust equilibrium.
+See FinancialConditionsMod (dynamics/financial_conditions.jl, Sprint 43) for coupled dynamics.
+
+Coupled dynamics fields (lending_shortfall_prev, hf_stress_prev, mmf_stress_prev,
+fci_value) initialized to 0.0 — neutral baseline. FCI (6-variable Financial Conditions
+Index, Hatzius et al. 2010) and r_eff (effective rate = policy_rate + spreads) evolve
+endogenously from quarter 1. See Sprint 43 FinancialConditionsMod for equations.
+
+Returns fully initialized GUHMMSimulation compatible with run_simulation() loop.
+"""
+function init_simulation_from_data(
+    config::SimulationConfig,
+    filepath::String,
+)::GUHMMSimulation
+    rng = MersenneTwister(config.seed)
+
+    local h, f, bs, cb, g, r, ins, pen, ds, sm, hfs, mmfs, res, fxe, pn, reflex
+
+    if isfile(filepath)
+        try
+            ic = load_initial_conditions(filepath)
+            h, f, bs, cb, g, r, ins, pen, ds, sm, hfs, mmfs, res, fxe, pn, reflex =
+                init_agents_from_data(config, ic)
+            @info "Initialized from real data: $(ic.bank_count) banks, confidence=$(round(ic.overall_confidence, digits=2))"
+        catch e
+            @warn "Failed to load initial conditions from $filepath: $e — falling back to V2 defaults"
+            h, f, bs, cb, g, r, ins, pen, ds, sm, hfs, mmfs, res, fxe, pn, reflex = init_agents(config)
+        end
+    else
+        @info "No initial conditions file at $filepath — using V2 defaults"
+        h, f, bs, cb, g, r, ins, pen, ds, sm, hfs, mmfs, res, fxe, pn, reflex = init_agents(config)
+    end
+
+    results = SimulationResults(config.quarters)
+    ledger  = LedgerMod.Ledger()
+
+    eq = keen_equilibria(KeenParameters(r=cb.policy_rate))
+    repo = RepoMarketMod.RepoMarket(cb.policy_rate)
+    return GUHMMSimulation(
+        config, results,
+        h, f, bs, cb, g, r, ins, pen,
+        ledger, rng, 0,
+        eq.ω, eq.λ, min(eq.d, 10.0),
+        f.output,
+        eq.g,
+        ds, sm,
+        hfs, mmfs,
+        res,
+        fxe,
+        pn,
+        repo,
+        reflex,
+        0.0, 0.0, 0.0, 0.0,
+        cb.policy_rate,
     )
 end
 

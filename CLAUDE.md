@@ -58,10 +58,10 @@ V3/
 │   │   ├── risk/                    # Options, VaR, risk parity
 │   │   ├── ml/                      # Corpus export
 │   │   ├── accounting/ledger.jl     # SFC enforcement
-│   │   ├── simulation.jl            # V3: init_agents refactored to data-driven
+│   │   ├── simulation.jl            # V3: init_agents + init_agents_from_data + init_simulation_from_data
 │   │   ├── multi_country.jl         # V3: country config from real data
 │   │   ├── monte_carlo.jl           # CPU-parallel replications
-│   │   ├── data_loader.jl           # NEW: load_initial_conditions(date, source)
+│   │   ├── data_loader.jl           # Sprint 53: BankInitData, load_initial_conditions, validate_bank_data
 │   │   └── graphify-out/            # Architecture knowledge graph (graph.json + graph.html)
 │   └── test/runtests.jl
 ├── src/                              # Python pipeline + API
@@ -76,7 +76,8 @@ V3/
 │       │   ├── dfast_fetcher.py      # Fed DFAST stress tests (Sprint 52)
 │       │   ├── bis_cbs_fetcher.py    # BIS CBS bilateral exposures (Sprint 52)
 │       │   ├── imf_fsi_fetcher.py    # IMF FSI country indicators (Sprint 52)
-│       │   └── persistence.py        # PostgreSQL read/write (Sprint 52)
+│       │   ├── persistence.py        # PostgreSQL read/write (Sprint 52)
+│       │   └── initial_conditions.py # Python→JSON bridge for Julia (Sprint 53)
 │       ├── parsers/                  # NEW: XBRL + PDF extraction
 │       │   ├── xbrl_parser.py        # arelle wrapper for EBA
 │       │   └── pdf_extractor.py      # pdfplumber + Claude API fallback
@@ -101,11 +102,25 @@ V3/
 └── tests/                            # Python tests
 ```
 
-## Current Sprint: 53 — Real Initial Conditions
+## Current Sprint: 54 — Consolidation Metrics
 
 **Status:** NOT STARTED
 
 **Previous sprints:**
+
+### Sprint 53 — Real Initial Conditions (COMPLETE, closed 2026-04-16)
+
+**Bridge Track (Python → JSON → Julia):**
+1. initial_conditions.py — Python orchestrator: source priority resolution, FX conversion (D2), residuals (D3), SFC enforcement, fallback chain, confidence scoring — COMPLETE
+2. data_loader.jl — Julia JSON reader: BankInitData struct, InitialConditions, validate_bank_data, bank_data_to_agent, load_initial_conditions — COMPLETE
+3. BankingSystem(bank_data::Vector{BankInitData}) — new constructor via multiple dispatch (D1), market shares from actual total_assets — COMPLETE
+4. init_agents_from_data(config, ic) — data-driven agent initialization, SFC cross-sector identity adjustment (deposits, bonds, loans, reserves, CB advances) — COMPLETE
+5. init_simulation_from_data(config, filepath) — graceful V2 fallback on missing/invalid file — COMPLETE
+6. 15 Julia tests (T261-T275) + 35 Python tests — COMPLETE
+
+**Design decisions:** D1 (extend BankingSystem via multiple dispatch, no new module), D2 (Python handles all FX conversion to USD millions before JSON), D3 (two residuals: hqla_other = asset-side, interbank_borrowing = liability-side)
+**Tests:** 2284 Julia tests passed (260 existing + 24 new assertions), 230 fetcher tests passed (195 existing + 35 Sprint 53), 0 failed
+**Files:** initial_conditions.py (new, ~380 lines), data_loader.jl (new, ~237 lines), banking_system.jl (+35 lines), simulation.jl (+90 lines), GUHMM.jl (+8 lines), runtests.jl (+210 lines), test_initial_conditions.py (new, ~370 lines)
 
 ### Sprint 52 — DFAST + BIS CBS + IMF FSI + Persistence + Multi-Source Validation (COMPLETE, closed 2026-04-15)
 
@@ -185,6 +200,7 @@ V3/
 
 - Path: C:\ClaudeProjects\GUHMM\V2\ — 48 sprints, frozen 2026-04-14
 - 260 Julia tests (2,222 assertions), 821 Python tests
+- V3 current: 2,284 Julia assertions, 230 fetcher tests
 - DO NOT modify V2 files
 
 ## Key Conventions

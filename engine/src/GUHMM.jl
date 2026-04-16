@@ -14,6 +14,7 @@ include("agents/household.jl")
 include("agents/firm.jl")
 include("agents/bank.jl")
 include("agents/gsib_registry.jl")
+include("data_loader.jl")
 include("agents/banking_system.jl")
 
 # ── Accounting (needed by DealerMod) ──
@@ -79,6 +80,7 @@ import .HouseholdMod
 import .FirmMod
 import .BankMod
 import .GSIBRegistryMod
+import .DataLoaderMod
 import .BankingSystemMod
 import .DealerMod
 import .HedgeFundMod
@@ -125,6 +127,8 @@ using .FirmMod: Firm
 using .BankMod: BankAgent
 using .GSIBRegistryMod: GSIBRecord, get_gsib_registry, get_gsib_by_code,
                         get_gsibs_by_jurisdiction, gsib_count
+using .DataLoaderMod: BankInitData, InitialConditions,
+                     load_initial_conditions, validate_bank_data, bank_data_to_agent
 using .BankingSystemMod: BankingSystem, sync_banking_deposits!,
                          allocate_equity_change!, allocate_new_lending,
                          allocate_bond_purchase, allocate_loan_repayment, allocate_qe!,
@@ -216,7 +220,8 @@ using .LedgerMod: Ledger, LedgerEntry, transfer!, create_loan!, repay_loan!,
 
 # Re-export Simulation (all unique names)
 using .SimulationMod: GUHMMSimulation, SimulationConfig, SimulationResults,
-                      run_simulation, step!, record_results!, init_simulation
+                      run_simulation, step!, record_results!, init_simulation,
+                      init_agents_from_data, init_simulation_from_data
 
 # Re-export Multi-country (all unique names)
 using .MultiCountryMod: CountryConfig, MultiCountrySimulation, MultiCountryResults,
@@ -337,6 +342,10 @@ export
     Household, Firm, BankAgent, CentralBank, Government,
     RestOfWorld, InsuranceAgent, PensionAgent,
 
+    # Data loader (Sprint 53)
+    BankInitData, InitialConditions,
+    load_initial_conditions, validate_bank_data, bank_data_to_agent,
+
     # G-SIB Registry + Banking System (Sprint 23)
     GSIBRecord, get_gsib_registry, get_gsib_by_code,
     get_gsibs_by_jurisdiction, gsib_count,
@@ -418,6 +427,7 @@ export
     # Simulation
     GUHMMSimulation, SimulationConfig, SimulationResults,
     run_simulation, step!, record_results!, init_simulation,
+    init_agents_from_data, init_simulation_from_data,
     
     # Multi-country + contagion coupling (Sprint 45)
     CountryConfig, MultiCountrySimulation, MultiCountryResults,
