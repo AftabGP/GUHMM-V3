@@ -12,7 +12,9 @@ export BankingSystem,
        system_financial_assets, system_financial_liabilities,
        # Sprint 46 — Agent heterogeneity
        strategic_allocate_new_lending, resolve_failed_banks!,
-       active_bank_count, is_bank_active, bank_cet1_ratios
+       active_bank_count, is_bank_active, bank_cet1_ratios,
+       # Sprint 54 — Consolidation metrics
+       AcquisitionEvent, select_acquirer, update_market_shares!
 
 using ..BankMod
 using ..GSIBRegistryMod
@@ -303,21 +305,95 @@ function strategic_allocate_new_lending(bs::BankingSystem, total_demand::Float64
 end
 
 """
-    resolve_failed_banks!(bs; fire_sale_discount=0.80) -> Int
+    AcquisitionEvent
 
-Resolve banks with equity <= 0 (Battiston et al. 2012).
-Resolution mechanics:
-  1. Identify failed banks (equity <= 0)
-  2. Liquidate assets at fire_sale_discount (e.g., 0.80 = 20% loss)
-  3. Fire sale loss distributed to surviving banks as equity reduction
-     (Cont & Schaanning 2017 — indirect contagion through price impact)
-  4. Failed bank's deposits redistributed to surviving banks
-  5. Failed bank zeroed out (inactive)
-
-Returns number of banks resolved. Capped at one resolution round per call
-to prevent infinite cascade.
+Record of a directed bank acquisition during resolution (Sprint 54).
+Tracks who acquired whom, what was transferred, and taxpayer cost.
+Pattern: Bear Stearns→JPM, WaMu→JPM (FDIC 2017).
 """
-function resolve_failed_banks!(bs::BankingSystem; fire_sale_discount::Float64=0.80)::Int
+struct AcquisitionEvent
+    failed_index::Int         # Index of failed bank in BankingSystem
+    failed_code::Symbol       # Code of failed bank
+    acquirer_index::Int       # Index of acquiring bank (0 = no acquirer, proportional fallback)
+    acquirer_code::Symbol     # Code of acquiring bank (:NONE if proportional)
+    deposits_transferred::Float64
+    loans_transferred::Float64
+    fire_sale_loss::Float64   # Loss from liquidating non-performing assets
+    taxpayer_cost::Float64    # = fire_sale_loss (absorbed by system/government)
+end
+
+"""
+    select_acquirer(bs::BankingSystem, failed_idx::Int, failed_indices::Vector{Int}) -> Int
+
+Select acquiring bank for a failed institution (D5 decision).
+Eligibility: CET1 > 7% (conservation buffer) AND active AND not failed.
+Selection: max(CET1 × total_assets) among eligible — strongest bank absorbs franchise.
+Returns index of acquirer, or 0 if no eligible acquirer (fallback to proportional).
+
+Calibrated to FDIC 2008-2013 patterns (Berger & Bouwman 2013).
+"""
+function select_acquirer(bs::BankingSystem, failed_idx::Int, failed_indices::Vector{Int})::Int
+    best_idx = 0
+    best_score = -Inf
+
+    for (j, b) in enumerate(bs.banks)
+        j == failed_idx && continue
+        j in failed_indices && continue
+        !is_bank_active(b) && continue
+
+        cet1 = BankMod.cet1_ratio(b)
+        cet1 < 0.07 && continue  # must exceed conservation buffer
+
+        # Score: CET1 ratio × total assets — strongest + largest
+        score = cet1 * BankMod.financial_assets(b)
+        if score > best_score
+            best_score = score
+            best_idx = j
+        end
+    end
+
+    return best_idx
+end
+
+"""
+    update_market_shares!(bs::BankingSystem)
+
+Recompute market shares from current total assets.
+Called after resolution to reflect post-acquisition concentration.
+"""
+function update_market_shares!(bs::BankingSystem)
+    total_system = 0.0
+    for b in bs.banks
+        total_system += BankMod.financial_assets(b)
+    end
+    if total_system > 1e-10
+        for (i, b) in enumerate(bs.banks)
+            bs.market_shares[i] = BankMod.financial_assets(b) / total_system
+        end
+    end
+    return nothing
+end
+
+"""
+    resolve_failed_banks!(bs; fire_sale_discount=0.80) -> (Int, Vector{AcquisitionEvent})
+
+Resolve banks with equity <= 0 via directed acquisition (Sprint 54, D1).
+
+Resolution mechanics (Battiston et al. 2012, Cont & Schaanning 2017, FDIC 2017):
+  1. Identify failed banks (equity <= 0)
+  2. For each failed bank, select an acquirer (select_acquirer — D5)
+  3. Acquirer absorbs deposits + performing loans from failed bank
+  4. Non-performing assets liquidated at fire_sale_discount
+  5. Fire sale loss distributed to ALL surviving banks (indirect contagion)
+  6. Failed bank zeroed out (inactive)
+  7. Market shares recomputed to reflect post-acquisition concentration
+
+If no eligible acquirer exists, falls back to proportional redistribution.
+
+Returns (count_resolved, Vector{AcquisitionEvent}).
+Capped at one resolution round per call to prevent infinite cascade.
+"""
+function resolve_failed_banks!(bs::BankingSystem; fire_sale_discount::Float64=0.80)::Tuple{Int, Vector{AcquisitionEvent}}
     failed_indices = Int[]
     for (i, b) in enumerate(bs.banks)
         if b.equity <= 0.0 && BankMod.financial_assets(b) > 1e-10
@@ -325,9 +401,10 @@ function resolve_failed_banks!(bs::BankingSystem; fire_sale_discount::Float64=0.
         end
     end
 
-    isempty(failed_indices) && return 0
+    events = AcquisitionEvent[]
+    isempty(failed_indices) && return (0, events)
 
-    # Compute surviving banks' share for loss/deposit distribution
+    # Compute surviving equity for fire sale loss distribution
     surviving_equity = 0.0
     for (i, b) in enumerate(bs.banks)
         if !(i in failed_indices) && is_bank_active(b)
@@ -338,12 +415,12 @@ function resolve_failed_banks!(bs::BankingSystem; fire_sale_discount::Float64=0.
     for idx in failed_indices
         failed = bs.banks[idx]
         assets = BankMod.financial_assets(failed)
+        failed_code = failed.code
 
-        # Liquidation proceeds = assets × discount
-        proceeds = assets * fire_sale_discount
-        fire_sale_loss = assets - proceeds  # loss from forced liquidation
+        # Fire sale loss from liquidating non-performing assets
+        fire_sale_loss = assets * (1.0 - fire_sale_discount)
 
-        # Distribute fire sale loss to surviving banks (proportional to equity)
+        # Distribute fire sale loss to surviving banks (Cont & Schaanning 2017)
         if surviving_equity > 1e-10
             for (j, b) in enumerate(bs.banks)
                 if !(j in failed_indices) && is_bank_active(b)
@@ -353,22 +430,55 @@ function resolve_failed_banks!(bs::BankingSystem; fire_sale_discount::Float64=0.
             end
         end
 
-        # Redistribute failed bank's deposits to surviving banks
-        if failed.deposits > 1e-10
-            surviving_deposits = 0.0
-            for (j, b) in enumerate(bs.banks)
-                if !(j in failed_indices) && is_bank_active(b)
-                    surviving_deposits += b.deposits
-                end
-            end
-            if surviving_deposits > 1e-10
+        # Select acquirer (D5: strongest eligible bank)
+        acq_idx = select_acquirer(bs, idx, failed_indices)
+
+        deposits_transferred = failed.deposits
+        loans_transferred = failed.loans
+
+        if acq_idx > 0
+            # Directed acquisition: acquirer absorbs deposits + performing loans
+            acquirer = bs.banks[acq_idx]
+            acquirer.deposits += failed.deposits
+            acquirer.loans += failed.loans
+            acquirer.sovereign_bonds += failed.sovereign_bonds
+            acquirer.reserves += failed.reserves
+            acquirer.hqla_other += failed.hqla_other
+            # Acquirer also takes on interbank liabilities
+            acquirer.interbank_borrowing += failed.interbank_borrowing
+            acquirer.cb_borrowing += failed.cb_borrowing
+            # Net equity effect: acquirer gains net assets minus fire sale haircut
+            # (fire sale loss already distributed above to all survivors)
+
+            push!(events, AcquisitionEvent(
+                idx, failed_code, acq_idx, acquirer.code,
+                deposits_transferred, loans_transferred,
+                fire_sale_loss, fire_sale_loss,
+            ))
+        else
+            # Fallback: proportional redistribution (no single acquirer eligible)
+            if failed.deposits > 1e-10
+                surviving_deposits = 0.0
                 for (j, b) in enumerate(bs.banks)
                     if !(j in failed_indices) && is_bank_active(b)
-                        dep_share = (b.deposits / surviving_deposits) * failed.deposits
-                        b.deposits += dep_share
+                        surviving_deposits += b.deposits
+                    end
+                end
+                if surviving_deposits > 1e-10
+                    for (j, b) in enumerate(bs.banks)
+                        if !(j in failed_indices) && is_bank_active(b)
+                            dep_share = (b.deposits / surviving_deposits) * failed.deposits
+                            b.deposits += dep_share
+                        end
                     end
                 end
             end
+
+            push!(events, AcquisitionEvent(
+                idx, failed_code, 0, :NONE,
+                deposits_transferred, 0.0,
+                fire_sale_loss, fire_sale_loss,
+            ))
         end
 
         # Zero out failed bank
@@ -382,7 +492,10 @@ function resolve_failed_banks!(bs::BankingSystem; fire_sale_discount::Float64=0.
         failed.equity = 0.0
     end
 
-    return length(failed_indices)
+    # Recompute market shares post-acquisition (Sprint 54)
+    update_market_shares!(bs)
+
+    return (length(failed_indices), events)
 end
 
 end # module BankingSystemMod

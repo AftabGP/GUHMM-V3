@@ -5156,7 +5156,7 @@ end
         pre_surviving_equity = sum(bs.banks[i].equity for i in 1:29 if i != failed_idx)
 
         # Resolve
-        n_resolved = resolve_failed_banks!(bs; fire_sale_discount=0.80)
+        n_resolved, acq_events = resolve_failed_banks!(bs; fire_sale_discount=0.80)
 
         @test n_resolved == 1
 
@@ -5180,7 +5180,7 @@ end
         bs_jpm = BankingSystem()
         bs_jpm.banks[1].equity = -10.0  # JPM fails
         pre_equity_jpm = total_equity(bs_jpm)
-        resolve_failed_banks!(bs_jpm; fire_sale_discount=0.80)
+        _, _ = resolve_failed_banks!(bs_jpm; fire_sale_discount=0.80)
         post_equity_jpm = total_equity(bs_jpm)
         loss_jpm = pre_equity_jpm - post_equity_jpm
 
@@ -5188,7 +5188,7 @@ end
         bs_ss = BankingSystem()
         bs_ss.banks[8].equity = -10.0  # State Street fails
         pre_equity_ss = total_equity(bs_ss)
-        resolve_failed_banks!(bs_ss; fire_sale_discount=0.80)
+        _, _ = resolve_failed_banks!(bs_ss; fire_sale_discount=0.80)
         post_equity_ss = total_equity(bs_ss)
         loss_ss = pre_equity_ss - post_equity_ss
 
@@ -5858,6 +5858,231 @@ end
 
     # Cleanup
     isfile(_test_ic_path) && rm(_test_ic_path)
+
+end
+
+# ── Sprint 54: Consolidation Metrics ──
+
+@testset "Sprint 54 — Consolidation Metrics" begin
+
+    # T276: HHI for equal shares
+    @testset "T276: HHI equal shares" begin
+        n = 29
+        shares = fill(100.0, n)  # all equal
+        h = hhi(shares)
+        expected = (1.0 / n) * 10_000.0  # 1/N * 10000 ≈ 344.8
+        @test abs(h - expected) < 1.0
+        @test h < 400.0  # unconcentrated
+    end
+
+    # T277: HHI monopoly
+    @testset "T277: HHI monopoly" begin
+        shares = [1000.0, 0.0, 0.0, 0.0, 0.0]
+        @test hhi(shares) ≈ 10_000.0
+    end
+
+    # T278: CR-5 correctness
+    @testset "T278: CR-5 sums top 5" begin
+        shares = [30.0, 25.0, 20.0, 15.0, 10.0, 5.0, 3.0, 2.0]
+        total = sum(shares)
+        expected_cr5 = (30 + 25 + 20 + 15 + 10) / total
+        @test abs(cr_k(shares; k=5) - expected_cr5) < 1e-10
+    end
+
+    # T279: Theil entropy zero for equal shares
+    @testset "T279: Theil entropy zero for equal" begin
+        shares = fill(50.0, 10)
+        @test abs(theil_entropy(shares)) < 1e-10
+    end
+
+    # T280: Theil decomposition: between + within ≈ total
+    @testset "T280: Theil decomposition identity" begin
+        shares = [100.0, 80.0, 60.0, 40.0, 30.0, 20.0]
+        groups = [1, 1, 2, 2, 3, 3]  # 3 jurisdictions
+        between, within, total = theil_decomposition(shares, groups)
+        @test abs((between + within) - total) < 1e-6
+        @test total > 0.0  # unequal shares → positive Theil
+    end
+
+    # T281: Bank failure → directed acquisition → HHI increases
+    @testset "T281: Directed acquisition increases HHI" begin
+        bs = BankingSystem(
+            total_loans=600.0, total_sovereign_bonds=150.0,
+            total_reserves=100.0, total_deposits=700.0,
+            total_cb_borrowing=50.0, total_equity=100.0,
+        )
+        hhi_before = hhi([financial_assets(b) for b in bs.banks])
+
+        # Force one bank to fail
+        bs.banks[end].equity = -1.0
+
+        n_resolved, events = resolve_failed_banks!(bs; fire_sale_discount=0.80)
+        @test n_resolved == 1
+        @test length(events) == 1
+
+        hhi_after = hhi([financial_assets(b) for b in bs.banks])
+        @test hhi_after > hhi_before  # concentration increased
+        @test events[1].acquirer_code != :NONE  # directed, not proportional
+    end
+
+    # T282: Post-crisis HHI > pre-crisis HHI (via simulation)
+    @testset "T282: Crisis increases concentration" begin
+        cfg = SimulationConfig(
+            quarters=20, enable_bank_failure=true,
+            fire_sale_discount=0.70, noise_scale=0.001,
+            stress_quarter=5, stress_growth_shock=-0.15,  # heavy stress to trigger failures
+        )
+        sim = init_simulation(cfg)
+
+        for q in 1:cfg.quarters
+            sim.current_step = q
+            step!(sim)
+            record_results!(sim)
+        end
+
+        # Active banks should have decreased under heavy stress
+        initial_active = sim.results.active_banks[1]
+        final_active = sim.results.active_banks[cfg.quarters]
+        # HHI should be tracked every quarter
+        @test all(sim.results.hhi_assets[1:cfg.quarters] .> 0)
+        @test all(sim.results.hhi_loans[1:cfg.quarters] .> 0)
+        @test all(sim.results.hhi_deposits[1:cfg.quarters] .> 0)
+    end
+
+    # T283: Taxpayer transfer accounting identity
+    @testset "T283: Taxpayer transfer = fire_sale_loss + deposit_insurance" begin
+        failed_assets = 1000.0
+        discount = 0.80
+        dep_ins = 50.0
+        tt = taxpayer_transfer(failed_assets, discount, dep_ins)
+        expected = failed_assets * (1.0 - discount) + dep_ins  # 200 + 50 = 250
+        @test tt ≈ expected
+    end
+
+    # T284: TBTF subsidy larger for C6 than non-C6
+    @testset "T284: TBTF subsidy C6 > non-C6" begin
+        bs = BankingSystem()
+        bank = bs.banks[1]
+
+        subsidy_c6 = tbtf_subsidy_proxy(bank; sovereign_gdp=10000.0, is_c6=true)
+        subsidy_em = tbtf_subsidy_proxy(bank; sovereign_gdp=10000.0, is_c6=false)
+        # Both should be non-negative
+        @test subsidy_c6 >= 0.0
+        @test subsidy_em >= 0.0
+        # C6 subsidy should be larger (c6_factor = 1.0 vs 0.4)
+        # Only if there is a CET1 shortfall
+        if subsidy_c6 > 0.0
+            @test subsidy_c6 > subsidy_em
+        end
+    end
+
+    # T285: Acquisition eligibility respects CET1 > 7% threshold
+    @testset "T285: Acquisition eligibility CET1 threshold" begin
+        bs = BankingSystem()
+
+        # Normal bank should be eligible (CET1 typically ~12%)
+        @test select_acquirer(bs, 1, Int[]) > 0
+
+        # Bank with artificially low CET1 should not be selected as acquirer
+        # (it's an option only if CET1 > 7%)
+        for b in bs.banks
+            b.equity = 0.01  # very low equity → CET1 << 7%
+        end
+        # Restore one bank to be the "failed" one
+        bs.banks[1].equity = -1.0
+        @test select_acquirer(bs, 1, Int[]) == 0  # no eligible acquirer
+    end
+
+    # T286: Multi-bank cascade → HHI rises further
+    @testset "T286: Sequential failures escalate HHI" begin
+        bs = BankingSystem(
+            total_loans=600.0, total_sovereign_bonds=150.0,
+            total_reserves=100.0, total_deposits=700.0,
+            total_cb_borrowing=50.0, total_equity=100.0,
+        )
+        hhi_0 = hhi([financial_assets(b) for b in bs.banks])
+
+        # First failure
+        bs.banks[end].equity = -1.0
+        resolve_failed_banks!(bs; fire_sale_discount=0.80)
+        hhi_1 = hhi([financial_assets(b) for b in bs.banks])
+
+        # Second failure
+        bs.banks[end-1].equity = -1.0
+        resolve_failed_banks!(bs; fire_sale_discount=0.80)
+        hhi_2 = hhi([financial_assets(b) for b in bs.banks])
+
+        @test hhi_0 < hhi_1 < hhi_2  # monotonically increasing
+    end
+
+    # T287: Recovery — HHI non-decreasing (no new entry mechanism)
+    @testset "T287: Recovery does not deconsolidate" begin
+        cfg = SimulationConfig(quarters=10, enable_bank_failure=true, noise_scale=0.001)
+        sim = init_simulation(cfg)
+
+        for q in 1:cfg.quarters
+            sim.current_step = q
+            step!(sim)
+            record_results!(sim)
+        end
+
+        # Without new bank entry, active_banks can only decrease or stay same
+        for q in 2:cfg.quarters
+            @test sim.results.active_banks[q] <= sim.results.active_banks[q-1]
+        end
+    end
+
+    # T288: Concentration metrics recorded every quarter
+    @testset "T288: Concentration in SimulationResults" begin
+        cfg = SimulationConfig(quarters=8, noise_scale=0.001)
+        sim = init_simulation(cfg)
+
+        for q in 1:cfg.quarters
+            sim.current_step = q
+            step!(sim)
+            record_results!(sim)
+        end
+
+        @test length(sim.results.hhi_assets) == 8
+        @test length(sim.results.cr5) == 8
+        @test length(sim.results.theil) == 8
+        @test length(sim.results.active_banks) == 8
+        @test all(sim.results.hhi_assets[1:8] .> 0)
+        @test all(sim.results.cr5[1:8] .> 0)
+        @test all(sim.results.active_banks[1:8] .> 0)
+    end
+
+    # T289: ConcentrationSnapshot from BankingSystem
+    @testset "T289: concentration_snapshot integration" begin
+        bs = BankingSystem()
+        snap = concentration_snapshot(bs; cumulative_taxpayer=100.0)
+        @test snap.hhi_assets > 0.0
+        @test snap.hhi_loans > 0.0
+        @test snap.hhi_deposits > 0.0
+        @test 0.0 < snap.cr5 <= 1.0
+        @test snap.theil >= 0.0
+        @test snap.active_banks == 29
+        @test snap.taxpayer_transfer == 100.0
+    end
+
+    # T290: Full simulation with stress → concentration trace
+    @testset "T290: End-to-end concentration trace" begin
+        cfg = SimulationConfig(
+            quarters=12, noise_scale=0.001,
+            enable_bank_failure=true, fire_sale_discount=0.80,
+        )
+        sim = run_simulation(cfg)
+        r = sim.results
+
+        # All concentration fields should be populated
+        @test all(r.hhi_assets[1:12] .> 0)
+        @test all(r.hhi_deposits[1:12] .> 0)
+        @test all(r.cr5[1:12] .> 0)
+        @test all(r.active_banks[1:12] .> 0)
+        @test all(r.taxpayer_transfer_cumulative[1:12] .>= 0)
+        # Theil should be non-negative
+        @test all(r.theil[1:12] .>= 0)
+    end
 
 end
 

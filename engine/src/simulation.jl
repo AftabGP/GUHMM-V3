@@ -37,6 +37,7 @@ using ..KeenODEMod
 using ..DataLoaderMod
 using ..FinancialConditionsMod
 using ..ShockProfileMod
+using ..ConcentrationMod
 
 # ── Configuration ──
 
@@ -125,6 +126,14 @@ struct SimulationResults
     r_eff::Vector{Float64}
     # Sprint 44 — Shock profile magnitude + persistence metrics
     shock_magnitude::Vector{Float64}
+    # Sprint 54 — Consolidation metrics
+    hhi_assets::Vector{Float64}
+    hhi_loans::Vector{Float64}
+    hhi_deposits::Vector{Float64}
+    cr5::Vector{Float64}
+    theil::Vector{Float64}
+    active_banks::Vector{Int}
+    taxpayer_transfer_cumulative::Vector{Float64}
 end
 
 SimulationResults(n::Int) = SimulationResults(
@@ -158,6 +167,14 @@ SimulationResults(n::Int) = SimulationResults(
     Vector{Float64}(undef, n),
     # Sprint 44
     Vector{Float64}(undef, n),
+    # Sprint 54 — Consolidation
+    Vector{Float64}(undef, n),
+    Vector{Float64}(undef, n),
+    Vector{Float64}(undef, n),
+    Vector{Float64}(undef, n),
+    Vector{Float64}(undef, n),
+    Vector{Int}(undef, n),
+    zeros(Float64, n),
 )
 
 # ── Simulation state ──
@@ -204,6 +221,8 @@ mutable struct GUHMMSimulation
     mmf_stress_prev::Float64
     fci_value::Float64
     r_eff_value::Float64
+    # Sprint 54 — Consolidation tracking
+    cumulative_taxpayer_cost::Float64
 end
 
 # ── SFC-consistent initialization ──
@@ -898,11 +917,16 @@ function step!(sim::GUHMMSimulation)
     BankingSystemMod.sync_banking_deposits!(bs, h, f, g)
 
     # ── Step 13.5: Bank failure resolution (Sprint 46 — Battiston et al. 2012) ──
-    # Scan for banks with equity <= 0. Resolve: liquidate at fire sale discount,
-    # distribute losses to surviving banks, redistribute deposits.
+    # Scan for banks with equity <= 0. Resolve via directed acquisition (Sprint 54, D1):
+    # largest eligible bank absorbs failed bank's franchise. Non-performing assets at
+    # fire sale discount, losses distributed to survivors.
     # Capped at one round per quarter to prevent infinite cascade.
     if cfg.enable_bank_failure
-        BankingSystemMod.resolve_failed_banks!(bs; fire_sale_discount=cfg.fire_sale_discount)
+        n_resolved, acq_events = BankingSystemMod.resolve_failed_banks!(bs; fire_sale_discount=cfg.fire_sale_discount)
+        # Track cumulative taxpayer cost from acquisition events
+        for evt in acq_events
+            sim.cumulative_taxpayer_cost += evt.taxpayer_cost
+        end
         BankingSystemMod.sync_banking_deposits!(bs, h, f, g)
     end
 
@@ -987,6 +1011,15 @@ function record_results!(sim::GUHMMSimulation)
     # Sprint 44 — record shock magnitude
     r.shock_magnitude[t] = sim.config.shock_profile !== nothing ?
         ShockProfileMod.shock_magnitude_at_quarter(sim.config.shock_profile, t) : 0.0
+    # Sprint 54 — record concentration metrics
+    snap = ConcentrationMod.concentration_snapshot(bs; cumulative_taxpayer=sim.cumulative_taxpayer_cost)
+    r.hhi_assets[t] = snap.hhi_assets
+    r.hhi_loans[t] = snap.hhi_loans
+    r.hhi_deposits[t] = snap.hhi_deposits
+    r.cr5[t] = snap.cr5
+    r.theil[t] = snap.theil
+    r.active_banks[t] = snap.active_banks
+    r.taxpayer_transfer_cumulative[t] = snap.taxpayer_transfer
     return nothing
 end
 
@@ -1028,6 +1061,8 @@ function init_simulation(config::SimulationConfig=SimulationConfig())::GUHMMSimu
         0.0,  # mmf_stress_prev
         0.0,  # fci_value
         cb.policy_rate,  # r_eff_value (starts at policy rate)
+        # Sprint 54 — consolidation tracking
+        0.0,  # cumulative_taxpayer_cost
     )
 end
 
@@ -1184,6 +1219,7 @@ function init_simulation_from_data(
         reflex,
         0.0, 0.0, 0.0, 0.0,
         cb.policy_rate,
+        0.0,  # cumulative_taxpayer_cost (Sprint 54)
     )
 end
 

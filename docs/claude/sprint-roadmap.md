@@ -59,6 +59,23 @@ Phase E addresses the 8 structural gaps identified in the post-Sprint 42 honest 
 
 ---
 
+## Phase F: V3 — Live Ontology + Consolidation Hypothesis (Sprints 49-60+)
+
+V3 transforms GUHMM from a research model into a live institutional intelligence platform. Core thesis: banking consolidation is a one-way ratchet — crises consolidate, recoveries never deconsolidate.
+
+| Sprint | Objective | Key Deliverables |
+|--------|-----------|-----------------|
+| 49 | V3 Bootstrap + Architecture | V3 repo setup, V2 engine fork, new directory structure, V3 CLAUDE.md |
+| 50 | Live Ontology — FFIEC Fetcher | FFIEC bulk data fetcher, 19 G-SIB initial conditions from real Call Reports |
+| 51 | Live Ontology — EBA + Cross-Source Validation | EBA transparency fetcher, FFIEC-EBA cross-source validation, 118 tests |
+| 52 | Live Ontology — DFAST + BIS CBS + IMF FSI | 3 new fetchers (DFAST, BIS CBS, IMF FSI), persistence layer, multi-source validation, 77 tests |
+| 53 | Real Initial Conditions — JSON→Julia Bridge | Python→JSON→Julia bridge, data-driven BankingSystem, 2284 Julia + 230 Python tests |
+| 54 | Consolidation Metrics | **COMPLETE 2026-04-17.** ConcentrationMod (HHI, CR-k, Theil entropy + decomposition), directed acquisition (FDIC 2008-2013 pattern), TBTF subsidy proxy (Noss & Sowerbutts 2012), taxpayer transfer accounting, consolidation ratchet index (novel contribution). Acquisition eligibility: CET1 > 7%, selection by max(CET1 × assets). 16 academic papers. Zone 3 post-processing. 15 Julia tests (T276-T290) + 40 Python tests. 2333 Julia assertions + 235 Python tests. 0 bugs. [Zone 3 + Engine] |
+
+**Current sprint: 54 (complete)**
+
+---
+
 ## Phase C: Web Platform + Competitive Capabilities (Sprints 31-36)
 
 All Phase C additions follow the three-zone safety architecture (see Obsidian `research/guhmm-architecture-safety-zones.md`):

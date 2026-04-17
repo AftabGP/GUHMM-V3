@@ -54,6 +54,7 @@ include("statistics/granger.jl")
 include("statistics/validation_tests.jl")
 include("statistics/benchmarks.jl")
 include("statistics/pattern_matching.jl")
+include("statistics/concentration.jl")
 
 # ── Simulation ──
 include("simulation.jl")
@@ -120,6 +121,7 @@ import .ExposureMatrixMod
 import .GlobalCycleMod
 import .SuddenStopMod
 import .ContagionMod
+import .ConcentrationMod
 
 # ── Re-export types (these are unique to their modules, no ambiguity) ──
 using .HouseholdMod: Household
@@ -138,7 +140,16 @@ using .BankingSystemMod: BankingSystem, sync_banking_deposits!,
                          system_financial_assets, system_financial_liabilities,
                          # Sprint 46 — Agent heterogeneity
                          strategic_allocate_new_lending, resolve_failed_banks!,
-                         active_bank_count, is_bank_active, bank_cet1_ratios
+                         active_bank_count, is_bank_active, bank_cet1_ratios,
+                         # Sprint 54 — Consolidation
+                         AcquisitionEvent, select_acquirer, update_market_shares!
+
+# Re-export Concentration metrics (Sprint 54)
+using .ConcentrationMod: ConcentrationSnapshot,
+                         hhi, cr_k, theil_entropy, theil_decomposition,
+                         tbtf_subsidy_proxy, taxpayer_transfer,
+                         concentration_snapshot
+
 using .DealerMod: DealerState, DealerSystem, PRIMARY_DEALER_CODES,
                   dealer_swap_quote, dealer_bond_bid, update_dealer_inventory!,
                   dealer_pnl!, total_swap_notional, total_bond_inventory
@@ -356,6 +367,12 @@ export
     allocate_new_lending,
     strategic_allocate_new_lending, resolve_failed_banks!,
     active_bank_count, is_bank_active, bank_cet1_ratios,
+    # Sprint 54 — Consolidation
+    AcquisitionEvent, select_acquirer, update_market_shares!,
+    ConcentrationSnapshot,
+    hhi, cr_k, theil_entropy, theil_decomposition,
+    tbtf_subsidy_proxy, taxpayer_transfer,
+    concentration_snapshot,
 
     # Dealer + SwapMarket + Granger (Sprint 24)
     DealerState, DealerSystem, PRIMARY_DEALER_CODES,
